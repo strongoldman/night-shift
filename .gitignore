@@ -1,0 +1,13 @@
+.env
+out/
+state/
+plan/
+CLAUDE.md
+NOTES.md
+trap_pack_official/
+data/raw/
+*.pdf
+*.zip
+.claude/
+__pycache__/
+*.pyc

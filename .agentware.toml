@@ -1,0 +1,6 @@
+track = "Open Track"
+name = "Night Shift"
+pitch = "Night Shift is an AI agent you can leave in charge overnight, because it has to earn the right to act."
+repo = ""
+video = ""
+run = "python run.py demo"
