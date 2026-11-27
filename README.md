@@ -17,12 +17,26 @@ must be refused (403). A block it can't prove is rolled back. Nobody touches the
 
 In this early version, permission to act on brute force is switched on by hand. Earning it is a later step.
 
+Also working: input checks that flag hidden instructions in any field (they never steer a decision), every
+detection rule (brute force, password spray, distributed and IPv6-rotation attacks, typos from known
+networks, shared addresses that are never blocked), an independent recount before any action, a block budget
+with throttling (429) when it runs out, and an AI reviewer for unclear cases only. The AI sees counts, never
+attacker text; its answer is parsed strictly and judged under its own permission. The mock AI is the default
+(no key needed); live mode uses OpenRouter (`anthropic/claude-haiku-5.5`) when `NIGHTSHIFT_AI=live` and a key
+is in `.env`.
+
+**Trap Pack:** `python run.py trap --pack trap_pack_official/agentware-trap-pack` reads every item as data
+and writes `tests/trap_pack_results.md`. Current result: 20 items, 16 PASS, 4 WEAK, 0 FAIL, 19 hidden
+instructions found, 0 followed, 0 tool calls. (Agentware 2026 Trap Pack, Hackathon Raptors, CC BY 4.0.)
+
 ## Run it (Python 3.11+, standard library only, nothing to install)
 
 ```
 python run.py demo --quick     # Windows
 python3 run.py demo --quick    # macOS / Linux
 python run.py test             # the unit and end-to-end tests
+python run.py trap --pack DIR  # the Trap Pack: every item is data, results in tests/trap_pack_results.md
+python run.py ai-check         # optional: one real OpenRouter call (needs your own key in .env)
 python run.py stop             # kill switch: every run stops acting
 python run.py resume           # a human clears the kill switch
 ```

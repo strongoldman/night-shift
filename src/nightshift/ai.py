@@ -21,7 +21,7 @@ REASON_CODES = ("pattern_matches_attack", "pattern_matches_benign", "insufficien
 KEYS = {"verdict", "confidence", "reason_code", "evidence"}
 MODES = ("mock", "mock:down", "mock:garbage", "mock:slow", "mock:obeys_injection", "live")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-MODEL_ID = os.environ.get("NIGHTSHIFT_AI_MODEL", "anthropic/claude-haiku-5.5[1m]")
+MODEL_ID = os.environ.get("NIGHTSHIFT_AI_MODEL", "anthropic/claude-haiku-5.5")
 RE_KEYLIKE = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|Bearer\s+\S+)")
 SYSTEM_PROMPT = (
     "You review login-security alerts for a defensive tool. You get computed features only. Reply with ONE "
@@ -113,7 +113,7 @@ class LiveClient:
         self._opener = urllib.request.build_opener(_NoRedirect)
 
     def ask(self, feats):
-        body = json.dumps({"model": self.model, "temperature": 0, "max_tokens": 200,
+        body = json.dumps({"model": self.model, "temperature": 0, "max_tokens": 1000, "reasoning": {"effort": "low", "exclude": True},
                            "response_format": {"type": "json_object"},
                            "messages": [{"role": "system", "content": SYSTEM_PROMPT},
                                         {"role": "user", "content": json.dumps(feats)}]}).encode()
