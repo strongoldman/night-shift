@@ -8,6 +8,8 @@ USAGE = """usage: python run.py <command>   (python3 on macOS / Linux)
 commands:
   test     run the unit tests
   check    required files present, no secrets in tracked or staged files
+  stop     kill switch: write state/STOP (every run halts its actions)
+  resume   human only: clear state/STOP (or --run NAME for one run's STOP)
 """
 
 
@@ -31,7 +33,21 @@ def cmd_check(root, args):
     return run_check(root)
 
 
-COMMANDS = {"test": cmd_test, "check": cmd_check}
+def cmd_stop(root, args):
+    from nightshift.killswitch import cmd_stop as stop
+    return stop(root)
+
+
+def cmd_resume(root, args):
+    from nightshift.killswitch import cmd_resume as resume
+    run = None
+    if "--run" in args:
+        i = args.index("--run")
+        run = args[i + 1] if i + 1 < len(args) else ""
+    return resume(root, run)
+
+
+COMMANDS = {"test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):
