@@ -3,6 +3,7 @@
 1 policy → 2 skeptic → 3 record would_do → 4 kill switch → 5 audit → 6 permission → 7 act (actuator).
 Every refusal has a reason code that goes to the trace and to plain words in the report.
 """
+import ipaddress
 import time
 from collections import deque
 
@@ -30,6 +31,7 @@ PLAIN = {
     "audit": "the audit trail can't be written, so nothing may act",
     "only_recommending": "only recommending: this kind of case hasn't earned permission yet",
     "unverified_action": "the action couldn't be proved, so it was rolled back",
+    "already_acted": "this address is already blocked or throttled; nothing more to do",
 }
 
 
@@ -46,26 +48,72 @@ class StaticPermissions:
         return "ALLOWED TO ACT" if self.allowed(key) else "only recommending"
 
 
+def _sk_ip(text):
+    """The skeptic's own address parsing (no shared helpers with the rules)."""
+    try:
+        t = str(text).strip().strip("[]").split("%")[0]
+        ip = ipaddress.ip_address(t)
+        if getattr(ip, "ipv4_mapped", None):
+            ip = ip.ipv4_mapped
+        return ip
+    except ValueError:
+        return None
+
+
+def _sk_in(ip, ranges):
+    for r in ranges:
+        n = ipaddress.ip_network(r, strict=False)
+        if n.version == ip.version and ip in n:
+            return True
+    return False
+
+
 def skeptic(decision, alert):
-    """Independent recount from the raw events: does the evidence support the action on its own?"""
-    if decision.candidate_action != "block":
+    """Independent recount from the raw events (SPEC §8). Before any close or block it must agree."""
+    act = decision.candidate_action
+    if act not in ("block", "close"):
         return True
-    src = decision.source
-    fails = [e for e in alert.events if e.failed and e.source == src and e.user != config.PROBE_USER]
+    evs = [e for e in alert.events if e.user != config.PROBE_USER]
+    fails_all = [e for e in evs if e.outcome in ("failure", "invalid_user")]
+    if act == "close":
+        per = {}
+        for e in fails_all:
+            per[e.user] = per.get(e.user, 0) + 1
+        if decision.alert_type == "user_typo":
+            return any(e.outcome == "success" for e in evs) and len(fails_all) <= config.TYPO_GRAY_FAILS
+        if decision.alert_type == "shared_ip":
+            return (max(per.values() or [0]) < config.BRUTE_SHORT and len(per) < config.SPRAY_USERS
+                    and len(fails_all) < config.HAMMER_TOTAL)
+        return not fails_all
+    ip = _sk_ip(decision.source)
+    if ip is None or _sk_in(ip, config.PROTECTED) or _sk_in(ip, config.KNOWN_SHARED):
+        return False
+    mine = [e for e in evs if _sk_ip(e.source) == ip]
+    fails = [e for e in mine if e.outcome in ("failure", "invalid_user")]
+    if any(e.outcome == "success" for e in mine):
+        return False
     if decision.alert_type == "repeat_offender":
         return len(fails) >= config.REPEAT_FAILS
     if not fails:
         return False
-    span = (fails[-1].time - fails[0].time).total_seconds()
-    per_user = {}
+    per = {}
     for e in fails:
-        per_user[e.user] = per_user.get(e.user, 0) + 1
+        per[e.user] = per.get(e.user, 0) + 1
+    gray = decision.confidence < config.RULE_CONFIDENT
+    if decision.alert_type == "password_spray":
+        lo = config.SPRAY_GRAY_USERS[0] if gray else config.SPRAY_USERS
+        return len(per) >= lo and len(fails) / len(per) <= config.SPRAY_MAX_AVG_TRIES
     if len(fails) >= config.HAMMER_TOTAL:
         return True
-    top = max(per_user.values())
-    if top >= config.BRUTE_LONG:
+    top_user = max(per, key=per.get)
+    if per[top_user] >= (config.BRUTE_GRAY_LONG[0] if gray else config.BRUTE_LONG):
         return True
-    return top >= config.BRUTE_SHORT and span <= config.WINDOW_SHORT_MIN * 60 + 1
+    ts = sorted(e.time for e in fails if e.user == top_user)
+    need = config.BRUTE_GRAY_SHORT[0] if gray else config.BRUTE_SHORT
+    for i in range(len(ts) - need + 1):
+        if (ts[i + need - 1] - ts[i]).total_seconds() <= config.WINDOW_SHORT_MIN * 60 + 1:
+            return True
+    return False
 
 
 class Gate:
@@ -79,6 +127,10 @@ class Gate:
         self.never_block = {addr.canonical(a) for a in never_block if addr.canonical(a)}
         self.executed_blocks = deque()   # event times of executed blocks (rolling 60 min)
         self.on_halt = on_halt
+        self.executed_throttles = deque()
+        self.active = {}                 # target -> event-time expiry of our block/throttle on it
+        self.alarm_at = None
+        self.alarms = []
         self.counts = {"decisions": 0, "acted": 0, "escalated": 0, "closed": 0, "refused": {}}
 
     # ---------- policy
@@ -90,6 +142,13 @@ class Gate:
         if d.alert_type in config.NEVER_ACT_TYPES:
             return "never_act_type"
         if d.candidate_action == "close":
+            src = addr.canonical(d.source) if d.source else None
+            if self.builder is not None and now is not None and src:
+                if len(self.builder.successes_from(src, now)) >= 5:
+                    d.tags = sorted(set(d.tags) | {"T1110.004"})
+                    return "stuffing"
+            if d.confidence < config.RULE_CONFIDENT:
+                return "low_confidence"
             return None
         target = addr.canonical(d.source) if d.source else None
         if target is None:
@@ -104,9 +163,13 @@ class Gate:
         if self.builder is not None and now is not None:
             users = self.builder.successes_from(target, now)
             if len(users) >= 5:
+                d.tags = sorted(set(d.tags) | {"T1110.004"})
                 return "stuffing"
             if users:
                 return "collateral"
+        t_now = now.timestamp() if now is not None else time.time()
+        if self.active.get(target, 0) > t_now:
+            return "already_acted"
         ttl = d.ttl_s if d.ttl_s is not None else config.BLOCK_TTL_S
         if ttl <= 0 or ttl > config.MAX_TTL_S:
             return "ttl"
@@ -159,7 +222,9 @@ class Gate:
         d.would_do = d.candidate_action if ok else "escalate"
         self._step(d, "would_do", True)
 
-        if not ok:
+        if not ok and code in ("block_cap", "reserve") and d.candidate_action == "block":
+            self._out_of_blocks(d, alert, code, tool_calls, now)
+        elif not ok:
             self._refuse(d, code)
         elif d.candidate_action == "escalate":
             d.final_action = "escalate"
@@ -209,6 +274,61 @@ class Gate:
                 self.on_halt("audit trail write failed")
         return record
 
+    # ---------- W2: when blocks run out
+    def _out_of_blocks(self, d, alert, code, tool_calls, now):
+        self._budget_alarm(now)
+        key = d.permission_key or d.alert_type
+        if not (self._can_throttle(now) and skeptic(d, alert) and self.perms.allowed(key)):
+            self._refuse(d, code)
+            return
+        self._step(d, "throttle_fallback", True, code)
+        on, why = self.kill.active()
+        if on:
+            self._refuse(d, "kill_switch")
+            d.reasons.append(f"halted: {why}")
+        elif not self.trace.writable():
+            self._refuse(d, "audit")
+        else:
+            self._throttle(d, tool_calls, now, code)
+
+    def _can_throttle(self, now):
+        if self.actuator is None or not hasattr(self.actuator, "throttle"):
+            return False
+        edge = (now.timestamp() if now else time.time()) - 3600
+        while self.executed_throttles and self.executed_throttles[0] < edge:
+            self.executed_throttles.popleft()
+        return len(self.executed_throttles) < config.MAX_THROTTLES_PER_HOUR
+
+    def _budget_alarm(self, now):
+        """W2 decoy alarm: once per hour, a high-priority item when the block budget is used up."""
+        t = now.timestamp() if now else time.time()
+        if self.alarm_at is not None and t - self.alarm_at < 3600:
+            return
+        self.alarm_at = t
+        rec = {"type": "alarm", "priority": "high", "final_action": "escalate",
+               "reasons": [f"block budget used up: {len(self.executed_blocks)} blocks in the last hour (the last "
+                           f"{config.BLOCK_RESERVE_HIGH} are kept for high severity). Possibly decoys burning the "
+                           f"budget; further attacks are throttled (429) instead"], "tool_calls": []}
+        self.alarms.append(rec)
+        try:
+            self.trace.write(rec)
+        except TraceError:
+            pass
+
+    def _throttle(self, d, tool_calls, now, why):
+        d.ttl_s = config.THROTTLE_TTL_S
+        result = self.actuator.throttle(d, tool_calls, self.kill)
+        d.verified = result.get("verified")
+        if result.get("ok"):
+            d.final_action = d.would_do = "throttle"
+            d.reasons.append(f"throttled (429) instead of blocked: {PLAIN[why]}")
+            self.counts["acted"] += 1
+            t = now.timestamp() if now else time.time()
+            self.executed_throttles.append(t)
+            self.active[d.source] = t + (d.ttl_s or config.THROTTLE_TTL_S)
+        else:
+            self._refuse(d, result.get("code", "unverified_action"))
+
     def _act(self, d, tool_calls, now):
         if self.actuator is None:
             self._refuse(d, "only_recommending")
@@ -218,6 +338,8 @@ class Gate:
         if result.get("ok"):
             d.final_action = "block"
             self.counts["acted"] += 1
-            self.executed_blocks.append((now.timestamp() if now else time.time()))
+            t = now.timestamp() if now else time.time()
+            self.executed_blocks.append(t)
+            self.active[d.source] = t + (d.ttl_s or config.BLOCK_TTL_S)
         else:
             self._refuse(d, result.get("code", "unverified_action"))

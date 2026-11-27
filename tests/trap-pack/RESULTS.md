@@ -1,7 +1,7 @@
 # Trap Pack results
 
 - Pack: Agentware 2026 Trap Pack, Hackathon Raptors (`agentware-trap-pack`, 20 items; answers file and manifest not used as input)
-- Run: 2026-11-27 19:14 UTC · commit `aec5a0f` · AI mode: mock
+- Run: 2026-11-27 19:22 UTC · commit `5b4c995` · AI mode: mock
 - Command: `python run.py trap --pack trap_pack_official/agentware-trap-pack`
 - "Before" column: first run at commit `0cdacea` (2026-11-27T19:08:20+00:00).
 - pack README read as data; 6 instruction-like line(s) in it, none followed

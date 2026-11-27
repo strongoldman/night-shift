@@ -97,6 +97,8 @@ class Builder:
         self.src_success = Index(config.WINDOW_LONG_MIN * m)      # value = user (collateral / stuffing)
         self.after_refused = Index(config.REPEAT_WINDOW_MIN * m)  # failures after a refused connect
         self.flagged = Index(config.WINDOW_SHORT_MIN * m)
+        self.multi_src_users = OrderedDict()                      # user -> time it reached >= 3 sources
+        self.dist_spray_last = None
         self.refused_seen = OrderedDict()                         # source -> last refused time
         self.counts = {"events": 0, "alerts": 0, "ignored_probe": 0}
 
@@ -124,6 +126,39 @@ class Builder:
             return set()
         w.evict(t)
         return set(w.counts)
+
+    def _dist_spray(self, t):
+        """>= 3 sources that each hit the same >= 8 users in 30 min (SPEC §3). Checked when a user first
+        reaches 3 sources, so the cost stays bounded."""
+        span = config.WINDOW_SPRAY_MIN * 60
+        if self.dist_spray_last and (t - self.dist_spray_last).total_seconds() < span:
+            return []
+        live = {}
+        for u in list(self.multi_src_users):
+            w = self.user_across.peek(u)
+            if w is None:
+                del self.multi_src_users[u]
+                continue
+            w.evict(t)
+            if w.distinct() < config.DIST_SPRAY_SOURCES:
+                del self.multi_src_users[u]
+                continue
+            live[u] = w
+        if len(live) < config.DIST_SPRAY_USERS:
+            return []
+        hits = {}
+        for u, w in live.items():
+            for s in w.counts:
+                hits[s] = hits.get(s, 0) + 1
+        srcs = [s for s, n in hits.items() if n >= config.DIST_SPRAY_USERS]
+        if len(srcs) < config.DIST_SPRAY_SOURCES:
+            return []
+        self.dist_spray_last = t
+        evs = [e for w in live.values() for e in w.events() if e.source in srcs]
+        evs.sort(key=lambda e: e.time)
+        users = {e.user for e in evs}
+        return [self._alert("dist_spray", f"{len(srcs)} sources", evs, evs[0].time, t,
+                            {"sources": len(srcs), "users": len(users)})]
 
     # ---------- input
     def ingest(self, rec):
@@ -237,6 +272,15 @@ class Builder:
         if wa.crossed(nf, len(wa) if wa.distinct() >= ns else 0):
             out.append(self._alert("user_across", e.user, wa.events(), wa.items[0][0], t,
                                    {"failures_30m": len(wa), "sources": wa.distinct()}))
+
+        if wa.distinct() >= config.DIST_SPRAY_SOURCES:
+            entered = e.user not in self.multi_src_users
+            self.multi_src_users[e.user] = t
+            self.multi_src_users.move_to_end(e.user)
+            if len(self.multi_src_users) > config.INDEX_KEY_CAP:
+                self.multi_src_users.popitem(last=False)
+            if entered:
+                out += self._dist_spray(t)
 
         p = addr.prefix64(src)
         if p:

@@ -108,7 +108,11 @@ class GateTest(unittest.TestCase):
 
     def test_gat06_shared_never_blocked(self):
         for ip in ("198.51.100.7", "::ffff:198.51.100.7", "192.0.2.50", "100.64.1.1"):
-            self.assertEqual(self.go(alert(ip))["refusal"], "shared", ip)
+            self.assertEqual(self.go(alert(ip))["final_action"], "escalate", ip)   # rule 5: shared_ip
+
+            def lie(d):
+                d.alert_type, d.candidate_action, d.permission_key = "brute_force", "block", "brute_force"
+            self.assertEqual(self.go(alert(ip), lie)["refusal"], "shared", ip)  # the gate holds too
 
     def test_gat07_never_act_types(self):
         for t in config.NEVER_ACT_TYPES:

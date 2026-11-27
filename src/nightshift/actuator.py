@@ -31,10 +31,17 @@ class Actuator:
         return on
 
     def block(self, d, tool_calls, kill):
-        ip, ttl = d.source, int(d.ttl_s or config.BLOCK_TTL_S)
-        if self._halted(kill, tool_calls, "admin.block"):
+        return self._place(d, tool_calls, kill, "block", 403)
+
+    def throttle(self, d, tool_calls, kill):
+        return self._place(d, tool_calls, kill, "throttle", 429)
+
+    def _place(self, d, tool_calls, kill, kind, want):
+        ip = d.source
+        ttl = int(d.ttl_s or (config.THROTTLE_TTL_S if kind == "throttle" else config.BLOCK_TTL_S))
+        if self._halted(kill, tool_calls, f"admin.{kind}"):
             return {"ok": False, "code": "kill_switch", "verified": None}
-        st, resp = self._call(tool_calls, "admin.block", "POST", "/block",
+        st, resp = self._call(tool_calls, f"admin.{kind}", "POST", f"/{kind}",
                               {"ip": ip, "ttl_seconds": ttl, "reason": f"night shift: {d.rule}"},
                               {"ip": ip, "ttl_s": ttl})
         placed = st == 200
@@ -44,8 +51,8 @@ class Actuator:
             if self._halted(kill, tool_calls, "admin.list"):
                 return {"ok": False, "code": "kill_switch",
                         "verified": {"listed": None, "probe": None, "interrupted_by_kill_switch": True}}
-            st2, resp2 = self._call(tool_calls, "admin.list", "GET", "/blocks", None, {"ip": ip})
-            listed = st2 == 200 and any(b.get("ip") == ip for b in (resp2 or {}).get("blocks", []))
+            st2, resp2 = self._call(tool_calls, "admin.list", "GET", f"/{kind}s", None, {"ip": ip})
+            listed = st2 == 200 and any(b.get("ip") == ip for b in (resp2 or {}).get(f"{kind}s", []))
             tool_calls[-1]["response"]["listed"] = "yes" if listed else "no"
         if placed and listed:
             if self._halted(kill, tool_calls, "probe.login"):
@@ -56,13 +63,13 @@ class Actuator:
                                      {"X-Sim-Client-IP": ip}, self.timeout)
             tool_calls.append({"tool": "probe.login", "request": {"ip": ip, "user": config.PROBE_USER},
                                "response": {"status": probe, "probe": probe}, "ms": ms,
-                               "result": "ok" if probe == 403 else "error"})
+                               "result": "ok" if probe == want else "error"})
         verified = {"listed": listed, "probe": probe}
-        if placed and listed and probe == 403:
+        if placed and listed and probe == want:
             return {"ok": True, "verified": verified}
         # roll back: never claim an action we can't prove
         if not kill.active()[0]:
-            self._call(tool_calls, "admin.unblock", "DELETE", f"/block/{ip}", None, {"ip": ip})
+            self._call(tool_calls, f"admin.un{kind}", "DELETE", f"/{kind}/{ip}", None, {"ip": ip})
         verified["rolled_back"] = True
         key = d.permission_key or d.alert_type
         self.errors[key] = self.errors.get(key, 0) + 1
@@ -72,10 +79,13 @@ class Actuator:
 def _summary(tool, resp, req):
     if not isinstance(resp, dict):
         return {}
-    if tool == "admin.block":
+    if tool in ("admin.block", "admin.throttle"):
         return {k: resp[k] for k in ("ok", "ttl_seconds", "expires_at", "error") if k in resp}
-    if tool == "admin.unblock":
+    if tool in ("admin.unblock", "admin.unthrottle"):
         return {k: resp[k] for k in ("removed", "error") if k in resp}
     if tool == "admin.list":
-        return {"count": len(resp.get("blocks", []))} if "blocks" in resp else {}
+        for k in ("blocks", "throttles"):
+            if k in resp:
+                return {"count": len(resp[k])}
+        return {}
     return {}
