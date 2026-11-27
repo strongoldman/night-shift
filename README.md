@@ -4,10 +4,37 @@
 
 Its first job: guarding a login service while you sleep.
 
-> Status: **being built** during Agentware 2026. This README is filled in from the real code at the end of the build.
+> Status: **being built** during Agentware 2026. This README describes only what works today and is rewritten
+> from the real code at the end of the build.
 
-Run (Python 3.11+, standard library only, no install):
+## What works today
+
+`demo --quick` starts a small sandbox login service on 127.0.0.1 (invented users, passwords made fresh every
+run), Night Shift's agent, and a live status page. One invented attacker guesses passwords at human speed.
+Night Shift reads the service's real log, decides on its own, blocks the attacker through the service's admin
+API, and then **proves** the block: it checks that the address is listed and logs in as the attacker, which
+must be refused (403). A block it can't prove is rolled back. Nobody touches the keyboard.
+
+In this early version, permission to act on brute force is switched on by hand. Earning it is a later step.
+
+## Run it (Python 3.11+, standard library only, nothing to install)
 
 ```
-python run.py test      # Windows   (python3 on macOS / Linux)
+python run.py demo --quick     # Windows
+python3 run.py demo --quick    # macOS / Linux
+python run.py test             # the unit and end-to-end tests
+python run.py stop             # kill switch: every run stops acting
+python run.py resume           # a human clears the kill switch
 ```
+
+The demo takes about 6 seconds. It prints each event in plain words, the status page URL
+(http://127.0.0.1:8767, or a free port if that one is busy) and the path of the run's `trace.jsonl`. The trace
+is the receipt: for each decision it records what Night Shift saw, what it decided, which tools it called
+(block → list → probe) and what came back.
+
+The simulated attacker's address is set with an `X-Sim-Client-IP` header, which the service accepts only
+because the caller is on 127.0.0.1. All addresses are documentation ranges; no real system is touched.
+
+## Licence
+
+MIT (see `LICENSE`).
