@@ -15,7 +15,7 @@ from nightshift.trace import Trace
 
 class Agent:
     def __init__(self, root, run_dir, log_path, permissions, actuator=None, ttl_s=None, on_decision=None,
-                 mode="mock", model_id="none (rules only)"):
+                 mode="mock", model_id="none (rules only)", ai=None):
         self.root, self.run_dir = root, run_dir
         self.trace = Trace(os.path.join(run_dir, "trace.jsonl"))
         self.builder = Builder()
@@ -32,6 +32,20 @@ class Agent:
         self._stop = threading.Event()
         self._thread = None
         self._lock = threading.Lock()
+        self._gate_lock = threading.Lock()
+        self.ai = ai
+        self.worker = None
+        if ai is not None:
+            from nightshift.ai import Worker
+            self.worker = Worker(ai, self._decided)
+            self.mode, self.model_id = ai.mode, ai.model_id
+
+    def _decided(self, d, alert, now):
+        with self._gate_lock:
+            record = self.gate.process(d, alert, now)
+            self.decisions.append(record)
+        if self.on_decision:
+            self.on_decision(record)
 
     def tick(self):
         with self._lock:
@@ -42,10 +56,10 @@ class Agent:
                         self.current_step = f"deciding alert {alert.alert_id}"
                         d = rules.decide(alert, self.ttl_s)
                         now = alert.window_end or self.reader.clock.current
-                        record = self.gate.process(d, alert, now)
-                        self.decisions.append(record)
-                        if self.on_decision:
-                            self.on_decision(record)
+                        if self.worker is not None and d.rule.endswith("_gray"):
+                            self.worker.submit(d, alert, now)     # gray → AI thread; rules keep flowing
+                            continue
+                        self._decided(d, alert, now)
             self.heartbeat = time.time()
             self.current_step = "watching the login log"
 
@@ -71,6 +85,9 @@ class Agent:
         if self._thread:
             self._thread.join(timeout=5)
         self.tick()  # drain what is left, then write the run summary line
+        if self.worker is not None:
+            self.worker.drain(config.AI_TIMEOUT_S * 3)
+            self.worker.stop()
         g = self.gate.counts
         self.trace.write({"type": "run_summary", "mode": self.mode, "model_id": self.model_id,
                           "decisions": g["decisions"], "acted": g["acted"], "escalated": g["escalated"],

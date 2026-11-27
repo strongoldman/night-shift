@@ -246,6 +246,9 @@ class Gate:
                 if d.candidate_action == "block" and not self.perms.allowed(key):
                     self._step(d, "permission", False, "only_recommending")
                     self._refuse(d, "only_recommending")
+                elif d.candidate_action == "close" and key.startswith("ai:") and not self.perms.allowed(key):
+                    self._step(d, "permission", False, "only_recommending")
+                    self._refuse(d, "only_recommending")
                 elif d.candidate_action == "close":
                     self._step(d, "permission", True)
                     d.final_action = "close"

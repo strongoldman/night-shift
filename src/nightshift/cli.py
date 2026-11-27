@@ -11,6 +11,7 @@ commands:
   stop     kill switch: write state/STOP (every run halts its actions)
   demo --quick [--no-browser]   the phase-1 slice: an attacker is blocked unattended and verified
   trap --pack DIR   run the Trap Pack (every item is data), write tests/trap_pack_results.md
+  ai-check one real OpenRouter call (needs the key in .env); prints mode, model, result, never the key
   resume   human only: clear state/STOP (or --run NAME for one run's STOP)
 """
 
@@ -60,7 +61,12 @@ def cmd_trap(root, args):
     return t(root, args)
 
 
-COMMANDS = {"trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+def cmd_ai_check(root, args):
+    from nightshift.ai import cmd_ai_check as c
+    return c(root, args)
+
+
+COMMANDS = {"ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):
