@@ -43,7 +43,8 @@ def new_run_dir(root, prefix):
     return d
 
 
-def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, say=print, attacker_tries=16):
+def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, say=print, attacker_tries=16,
+              status_port=None, during=None):
     from sim.portal import Portal
     from sim import traffic
 
@@ -54,19 +55,40 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
     run_dir = run_dir or new_run_dir(root, "demo-quick")
     portal = Portal(run_dir, login_port=login_port, admin_port=admin_port, outages=outages).start()
     actuator = Actuator(portal.admin_url, portal.login_url, portal.token)
-    agent = Agent(root, run_dir, portal.log_path, StaticPermissions({"brute_force"}), actuator,
-                  ttl_s=config.DEMO_BLOCK_TTL_S, on_decision=lambda r: say(plain(r)))
+    from nightshift.status import StatusServer, StatusWriter
+    perms = StaticPermissions({"brute_force"})
+    holder = {}
+
+    def on_decision(r):
+        say(plain(r))
+        w = holder.get("writer")
+        if w and r.get("final_action") == "block":
+            w.story(f"Blocked {r.get('source')}, and proved it: logged in as the attacker and was refused")
+        elif w and r.get("refusal") == "unverified_action":
+            w.story("Couldn't prove the block, so rolled it back")
+
+    agent = Agent(root, run_dir, portal.log_path, perms, actuator,
+                  ttl_s=config.DEMO_BLOCK_TTL_S, on_decision=on_decision)
+    writer = holder["writer"] = StatusWriter(agent, run_dir, perms)
+    writer.story("On duty: brute force is allowed to act")
+    server = StatusServer(run_dir, status_port).start()
     t0 = time.monotonic()
     try:
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only)")
         say(f"Run folder: {run_dir}")
+        say(f"Live status page: {server.url}")
         say("Permission: brute force ALLOWED TO ACT (phase-1 switch)")
         agent.start(0.1)
+        writer.start()
         traffic.normal_logins(portal, n=5, say=say)
         codes = traffic.attacker(portal, tries=attacker_tries, say=say)
         time.sleep(0.5)
+        if during:
+            during(server.url, run_dir)
     finally:
         agent.stop()
+        writer.stop()
+        server.stop()
         portal.stop()
     blocks = [r for r in agent.decisions if r.get("final_action") == "block"]
     summary = {"run_dir": run_dir, "codes": codes, "blocks": len(blocks), "decisions": len(agent.decisions),

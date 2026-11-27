@@ -9,7 +9,7 @@ commands:
   test     run the unit tests
   check    required files present, no secrets in tracked or staged files
   stop     kill switch: write state/STOP (every run halts its actions)
-  demo --quick   the phase-1 slice: an attacker is blocked unattended and verified
+  demo --quick [--no-browser]   the phase-1 slice: an attacker is blocked unattended and verified
   resume   human only: clear state/STOP (or --run NAME for one run's STOP)
 """
 
@@ -50,7 +50,7 @@ def cmd_resume(root, args):
 
 def cmd_demo(root, args):
     from nightshift.demo import run_quick
-    s = run_quick(root)
+    s = run_quick(root)  # phase 1 never opens a browser; it prints the status URL
     return 0 if s and s["blocks"] else 1
 
 
