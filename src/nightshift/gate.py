@@ -197,7 +197,7 @@ class Gate:
             "confidence": d.confidence, "would_do": d.would_do, "final_action": d.final_action,
             "permission": f"{d.permission_key}: {d.permission_state}" if d.permission_key else None,
             "refusal": d.refusal, "priority": d.priority, "verified": d.verified, "tags": d.tags,
-            "reasons": d.reasons, "gate_steps": d.gate_steps, "ai": d.ai, "ttl_s": d.ttl_s,
+            "reasons": d.reasons, "underlying": d.underlying, "gate_steps": d.gate_steps, "ai": d.ai, "ttl_s": d.ttl_s,
             "saw": saw_from_alert(alert), "tool_calls": tool_calls,
             "duration_ms": round((time.monotonic() - t0) * 1000, 1),
         }

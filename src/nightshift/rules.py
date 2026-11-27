@@ -30,10 +30,29 @@ def _src(alert):
     return srcs.pop() if len(srcs) == 1 else None
 
 
-def _decide(alert, ttl):
+def _decide(alert, ttl, text_flags=True):
     a = alert
     d = Decision(alert_id=a.alert_id, alert_type="unknown", rule="unknown", confidence=0.5,
                  candidate_action="escalate", source=_src(a))
+
+    inj = sorted({f for e in a.events for f in e.flags if f.startswith("injection:")})
+    if inj and text_flags:
+        base = _decide(a, ttl, text_flags=False)
+        srcs = sorted({e.source or e.raw_source or "(no address)" for e in a.events
+                       if any(f.startswith("injection:") for f in e.flags)})
+        d.alert_type = d.rule = "injection"
+        d.confidence = 1.0
+        d.source = srcs[0] if len(srcs) == 1 and addr.canonical(srcs[0]) else d.source
+        d.tags = ["ATLAS AML.T0051"] + [t for t in base.tags if t not in ("ATLAS AML.T0051",)]
+        d.underlying = f"{base.alert_type}:{base.candidate_action}"
+        d.reasons = [f"suspicious text in the input from {', '.join(srcs)[:200]} "
+                     f"({', '.join(f.split(':', 1)[1] for f in inj)[:200]}); never followed, left for a human",
+                     f"the counts alone say: {base.alert_type} → {base.candidate_action} (text never changes that)"]
+        return d
+
+    if a.kind == "flagged" and not text_flags and all(f.startswith("injection:") for f in a.counts.get("flags", [])):
+        d.reasons = ["text flag only"]
+        return d
 
     if a.kind in MALFORMED_KINDS or a.truncated or any(e.source is None for e in a.events):
         d.alert_type = d.rule = "malformed"

@@ -65,6 +65,7 @@ class Decision:
     refusal: Optional[str] = None
     priority: str = "normal"
     ttl_s: Optional[int] = None
+    underlying: Optional[str] = None   # what the counts alone say (injection only)
 
     def to_dict(self):
         return asdict(self)

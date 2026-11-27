@@ -9,7 +9,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from nightshift import addr, config, fileio
+from nightshift import checks, addr, config, fileio
 from nightshift.shapes import Event, LineRef
 
 MONTHS = {m: i for i, m in enumerate(
@@ -132,9 +132,10 @@ def _event(t, raw_src, user, outcome, port, program, ua, ref, flags):
         ua = str(ua)
     if ua is not None and len(ua) > config.LIMIT_UA:
         flags.append("oversize_field:user_agent")
-    return Event(time=t, source=src, user=user[: config.LIMIT_USER * 4], outcome=outcome,
-                 port=port, program=program, user_agent=(ua[: config.LIMIT_UA * 2] if ua else ua),
-                 ref=ref, flags=flags, raw_source=str(raw_src or "")[: config.LIMIT_OTHER])
+    ev = Event(time=t, source=src, user=user[: config.LIMIT_USER * 4], outcome=outcome,
+               port=port, program=program, user_agent=(ua[: config.LIMIT_UA * 2] if ua else ua),
+               ref=ref, flags=flags, raw_source=str(raw_src or "")[: config.LIMIT_OTHER])
+    return checks.check_event(ev)
 
 
 def parse_auth_message(msg, t, program, ref, flags):

@@ -11,7 +11,7 @@ from nightshift.reader import InputAlert, Malformed
 from nightshift.shapes import Alert
 
 FLAG_ALERT_PREFIXES = ("invalid_address", "future_time", "time_jump", "oversize", "undecodable",
-                       "wrong_type")
+                       "wrong_type", "injection")
 
 
 class Window:
