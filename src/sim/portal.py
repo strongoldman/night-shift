@@ -297,6 +297,7 @@ def _make_admin_handler(portal):
             return hmac.compare_digest(got.encode("utf-8", "replace"), want.encode())
 
         def _pre(self):
+            self._body = _read_body(self)  # always drain first, or Windows resets the connection
             if not self._authorised():
                 self._send(401, {"error": "unauthorised"})
                 return False
@@ -323,7 +324,7 @@ def _make_admin_handler(portal):
             parts = self._route()
             if len(parts) != 1 or parts[0] not in tables:
                 return self._send(404, {"error": "not found"})
-            raw = _read_body(self)
+            raw = self._body
             try:
                 body = json.loads(raw.decode("utf-8", "replace")) if raw else None
             except (ValueError, RecursionError):

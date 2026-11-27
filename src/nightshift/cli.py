@@ -9,6 +9,7 @@ commands:
   test     run the unit tests
   check    required files present, no secrets in tracked or staged files
   stop     kill switch: write state/STOP (every run halts its actions)
+  demo --quick   the phase-1 slice: an attacker is blocked unattended and verified
   resume   human only: clear state/STOP (or --run NAME for one run's STOP)
 """
 
@@ -47,7 +48,13 @@ def cmd_resume(root, args):
     return resume(root, run)
 
 
-COMMANDS = {"test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+def cmd_demo(root, args):
+    from nightshift.demo import run_quick
+    s = run_quick(root)
+    return 0 if s and s["blocks"] else 1
+
+
+COMMANDS = {"demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):
