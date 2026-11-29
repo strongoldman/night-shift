@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from nightshift import checks, rules
 from nightshift.builder import Builder
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.reader import FIELD_SYNONYMS, RE_CLASSIC, RE_ISO, Reader
 from nightshift.text import esc
 from nightshift.trace import Trace
@@ -363,7 +364,7 @@ def run_login(path, rel, fmt):
     """Real login data: the normal pipeline, recommend-only, no actuator (so no tool call is possible)."""
     rd, b = Reader(rel), Builder()
     trace = Trace(os.devnull)
-    gate = Gate(os.path.dirname(path), os.path.dirname(path), trace, StaticPermissions(), None, b)
+    gate = Gate(os.path.dirname(path), os.path.dirname(path), trace, StaticPermissions(), None, LoginDomain(b))
     results = []
     with open(path, "rb") as fh:
         from nightshift import fileio

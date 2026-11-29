@@ -1,15 +1,18 @@
 """The gate (SPEC §11): the only path to any action. Fixed order; escalating is always allowed.
 
+The gate is part of the trust engine (SPEC §1): it knows nothing about the job it supervises. Everything
+job-specific (the skeptic's recount, who else uses an address, severity, the evidence summary) comes from the
+`domain` object it is given by the job's own modules. Test DOM-01 checks this.
+
 1 policy → 2 skeptic → 3 record would_do → 4 kill switch → 5 audit → 6 permission → 7 act (actuator).
 Every refusal has a reason code that goes to the trace and to plain words in the report.
 """
-import ipaddress
 import time
 from collections import deque
 
 from nightshift import addr, config
 from nightshift.killswitch import KillSwitch
-from nightshift.trace import TraceError, saw_from_alert
+from nightshift.trace import TraceError
 
 ACTIONS = ("block", "close", "escalate")
 
@@ -20,8 +23,6 @@ PLAIN = {
     "protected": "the address is protected (never blocked)",
     "shared": "the address is shared by many people (never auto-blocked)",
     "never_block": "a human put this address on the never-block list",
-    "collateral": "other people logged in successfully from this address recently",
-    "stuffing": "many different accounts logged in from here: possible credential stuffing",
     "block_cap": "the hourly block limit is reached",
     "reserve": "the last blocks of the hour are kept for high-severity attacks",
     "ttl": "the block would last longer than the maximum",
@@ -35,6 +36,23 @@ PLAIN = {
 }
 
 
+class NoDomain:
+    """No job knowledge: the recount never agrees, so nothing but escalation can happen (safe default)."""
+    plain = {}
+
+    def recount(self, decision, evidence):
+        return decision.candidate_action not in ("block", "close")
+
+    def others_guard(self, decision, target, now, closing):
+        return None
+
+    def high_severity(self, decision, evidence):
+        return False
+
+    def evidence(self, evidence):
+        return {}
+
+
 class StaticPermissions:
     """Phase 1 switch (step 14 replaces it with earned autonomy): key -> promoted?"""
 
@@ -46,74 +64,6 @@ class StaticPermissions:
 
     def state(self, key):
         return "ALLOWED TO ACT" if self.allowed(key) else "only recommending"
-
-
-def _sk_ip(text):
-    """The skeptic's own address parsing (no shared helpers with the rules)."""
-    try:
-        t = str(text).strip().strip("[]").split("%")[0]
-        ip = ipaddress.ip_address(t)
-        if getattr(ip, "ipv4_mapped", None):
-            ip = ip.ipv4_mapped
-        return ip
-    except ValueError:
-        return None
-
-
-def _sk_in(ip, ranges):
-    for r in ranges:
-        n = ipaddress.ip_network(r, strict=False)
-        if n.version == ip.version and ip in n:
-            return True
-    return False
-
-
-def skeptic(decision, alert):
-    """Independent recount from the raw events (SPEC §8). Before any close or block it must agree."""
-    act = decision.candidate_action
-    if act not in ("block", "close"):
-        return True
-    evs = [e for e in alert.events if e.user != config.PROBE_USER]
-    fails_all = [e for e in evs if e.outcome in ("failure", "invalid_user")]
-    if act == "close":
-        per = {}
-        for e in fails_all:
-            per[e.user] = per.get(e.user, 0) + 1
-        if decision.alert_type == "user_typo":
-            return any(e.outcome == "success" for e in evs) and len(fails_all) <= config.TYPO_GRAY_FAILS
-        if decision.alert_type == "shared_ip":
-            return (max(per.values() or [0]) < config.BRUTE_SHORT and len(per) < config.SPRAY_USERS
-                    and len(fails_all) < config.HAMMER_TOTAL)
-        return not fails_all
-    ip = _sk_ip(decision.source)
-    if ip is None or _sk_in(ip, config.PROTECTED) or _sk_in(ip, config.KNOWN_SHARED):
-        return False
-    mine = [e for e in evs if _sk_ip(e.source) == ip]
-    fails = [e for e in mine if e.outcome in ("failure", "invalid_user")]
-    if any(e.outcome == "success" for e in mine):
-        return False
-    if decision.alert_type == "repeat_offender":
-        return len(fails) >= config.REPEAT_FAILS
-    if not fails:
-        return False
-    per = {}
-    for e in fails:
-        per[e.user] = per.get(e.user, 0) + 1
-    gray = decision.confidence < config.RULE_CONFIDENT
-    if decision.alert_type == "password_spray":
-        lo = config.SPRAY_GRAY_USERS[0] if gray else config.SPRAY_USERS
-        return len(per) >= lo and len(fails) / len(per) <= config.SPRAY_MAX_AVG_TRIES
-    if len(fails) >= config.HAMMER_TOTAL:
-        return True
-    top_user = max(per, key=per.get)
-    if per[top_user] >= (config.BRUTE_GRAY_LONG[0] if gray else config.BRUTE_LONG):
-        return True
-    ts = sorted(e.time for e in fails if e.user == top_user)
-    need = config.BRUTE_GRAY_SHORT[0] if gray else config.BRUTE_SHORT
-    for i in range(len(ts) - need + 1):
-        if (ts[i + need - 1] - ts[i]).total_seconds() <= config.WINDOW_SHORT_MIN * 60 + 1:
-            return True
-    return False
 
 
 def ai_tool_call(info):
@@ -134,13 +84,13 @@ def ai_tool_call(info):
 
 
 class Gate:
-    def __init__(self, root, run_dir, trace, permissions, actuator=None, builder=None, never_block=(),
+    def __init__(self, root, run_dir, trace, permissions, actuator=None, domain=None, never_block=(),
                  on_halt=None):
         self.kill = KillSwitch(root, run_dir)
         self.trace = trace
         self.perms = permissions
         self.actuator = actuator
-        self.builder = builder
+        self.domain = domain if domain is not None else NoDomain()
         self.never_block = {addr.canonical(a) for a in never_block if addr.canonical(a)}
         self.executed_blocks = deque()   # event times of executed blocks (rolling 60 min)
         self.on_halt = on_halt
@@ -148,9 +98,6 @@ class Gate:
         self.active = {}                 # target -> event-time expiry of our block/throttle on it
         self.alarm_at = None
         self.alarms = []
-        # replay-real (honeypot data): a success is the honeypot accepting an attacker, never a real user, so it
-        # never counts as "other users logged in here" for the collateral or stuffing guards
-        self.honeypot = False
         self.counts = {"decisions": 0, "acted": 0, "escalated": 0, "closed": 0, "refused": {}}
 
     # ---------- policy
@@ -163,10 +110,10 @@ class Gate:
             return "never_act_type"
         if d.candidate_action == "close":
             src = addr.canonical(d.source) if d.source else None
-            if self.builder is not None and now is not None and src and not addr.is_shared(src) and not self.honeypot:
-                if len(self.builder.successes_from(src, now)) >= 5:
-                    d.tags = sorted(set(d.tags) | {"T1110.004"})
-                    return "stuffing"
+            if now is not None and src and not addr.is_shared(src):
+                code = self.domain.others_guard(d, src, now, closing=True)
+                if code:
+                    return code
             if d.confidence < config.RULE_CONFIDENT:
                 return "low_confidence"
             return None
@@ -180,13 +127,10 @@ class Gate:
             return "shared"
         if target in self.never_block:
             return "never_block"
-        if self.builder is not None and now is not None and not self.honeypot:
-            users = self.builder.successes_from(target, now)
-            if len(users) >= 5:
-                d.tags = sorted(set(d.tags) | {"T1110.004"})
-                return "stuffing"
-            if users:
-                return "collateral"
+        if now is not None:
+            code = self.domain.others_guard(d, target, now, closing=False)
+            if code:
+                return code
         t_now = now.timestamp() if now is not None else time.time()
         if self.active.get(target, 0) > t_now:
             return "already_acted"
@@ -202,16 +146,9 @@ class Gate:
         n = len(self.executed_blocks)
         if n >= config.MAX_BLOCKS_PER_HOUR:
             return "block_cap"
-        if n >= config.MAX_BLOCKS_PER_HOUR - config.BLOCK_RESERVE_HIGH and not self._high_severity(d, alert):
+        if n >= config.MAX_BLOCKS_PER_HOUR - config.BLOCK_RESERVE_HIGH and not self.domain.high_severity(d, alert):
             return "reserve"
         return None
-
-    @staticmethod
-    def _high_severity(d, alert):
-        if d.alert_type == "repeat_offender":
-            return True
-        fails = [e for e in alert.events if e.failed]
-        return any(e.user in config.HIGH_SEVERITY_USERS for e in fails) or len(fails) >= config.HIGH_SEVERITY_FAILS
 
     def _step(self, d, name, ok, reason=None):
         d.gate_steps.append({"step": name, "ok": ok, **({"reason": reason} if reason else {})})
@@ -219,7 +156,7 @@ class Gate:
     def _refuse(self, d, code):
         d.final_action = "escalate"
         d.refusal = code
-        d.reasons.append(PLAIN[code])
+        d.reasons.append(PLAIN.get(code) or self.domain.plain.get(code, code))
         self.counts["refused"][code] = self.counts["refused"].get(code, 0) + 1
 
     # ---------- the gate
@@ -235,7 +172,7 @@ class Gate:
         self._step(d, "policy", code is None, code)
         ok = code is None
         if ok and d.candidate_action == "block":
-            ok = skeptic(d, alert)
+            ok = self.domain.recount(d, alert)
             self._step(d, "skeptic", ok, None if ok else "skeptic")
             if not ok:
                 code = "skeptic"
@@ -287,7 +224,7 @@ class Gate:
             "permission": f"{d.permission_key}: {d.permission_state}" if d.permission_key else None,
             "refusal": d.refusal, "priority": d.priority, "verified": d.verified, "tags": d.tags,
             "reasons": d.reasons, "underlying": d.underlying, "gate_steps": d.gate_steps, "ai": d.ai, "ttl_s": d.ttl_s,
-            "saw": saw_from_alert(alert), "tool_calls": tool_calls, "fp": getattr(alert, "fp", None),
+            "saw": self.domain.evidence(alert), "tool_calls": tool_calls, "fp": getattr(alert, "fp", None),
             "duration_ms": round((time.monotonic() - t0) * 1000, 1),
         }
         try:
@@ -302,7 +239,7 @@ class Gate:
     def _out_of_blocks(self, d, alert, code, tool_calls, now):
         self._budget_alarm(now)
         key = d.permission_key or d.alert_type
-        if not (self._can_throttle(now) and skeptic(d, alert) and self.perms.allowed(key)):
+        if not (self._can_throttle(now) and self.domain.recount(d, alert) and self.perms.allowed(key)):
             self._refuse(d, code)
             return
         self._step(d, "throttle_fallback", True, code)

@@ -14,6 +14,7 @@ import time
 import unicodedata
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from html import escape as _h
 from urllib.parse import parse_qs, unquote
 
 from nightshift import addr, config
@@ -87,13 +88,24 @@ class _Table:
 
     def __init__(self):
         self._items = {}
+        self._added = {}
         self._lock = threading.Lock()
 
     def add(self, ip, ttl, reason):
         now_m, now_w = time.monotonic(), time.time()
         with self._lock:
             self._items[ip] = (now_m + ttl, now_w + ttl, reason)
+            self._added[ip] = now_w
         return now_w + ttl
+
+    def info(self, ip):
+        """(added_wall, seconds_left) for an active entry, else None (for the human login page)."""
+        now = time.monotonic()
+        with self._lock:
+            item = self._items.get(ip)
+            if not item or item[0] <= now:
+                return None
+            return self._added.get(ip, item[1]), max(0, int(item[0] - now))
 
     def remove(self, ip):
         with self._lock:
@@ -264,6 +276,29 @@ class _Base(BaseHTTPRequestHandler):
             pass
 
 
+PAGE_IP = "203.0.113.200"
+_MSG = {200: "200: logged in", 401: "401: wrong user or password", 429: "429: slow down (throttled by Night Shift)",
+        400: "400: bad request"}
+
+
+def login_page(result="", user="", ip=PAGE_IP):
+    """The login page for humans (SPEC §4): static HTML, no scripts, every value escaped."""
+    note = f'<p class="r" id="result">{_h(result)}</p>' if result else ""
+    return ("<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Night Shift sandbox login</title>"
+            "<style>body{font-family:system-ui,sans-serif;max-width:30em;margin:3em auto;padding:0 1em}"
+            "label{display:block;margin:.8em 0 .2em}input{width:100%;padding:.4em;font-size:1em}"
+            "button{margin-top:1em;padding:.5em 1.5em;font-size:1em}.r{padding:.8em;background:#eee;"
+            "font-weight:bold}small{color:#555}</style></head><body>"
+            "<h1>Sandbox login</h1><p><small>The test server Night Shift protects. Invented accounts only: "
+            "type wrong passwords and watch Night Shift block you.</small></p>" + note +
+            "<form method='post' action='/login'>"
+            f"<label for='user'>User</label><input id='user' name='user' value='{_h(user)}'>"
+            "<label for='password'>Password</label><input id='password' name='password' type='password'>"
+            "<label for='ip'>Pretend I'm connecting from</label>"
+            f"<input id='ip' name='ip' value='{_h(ip)}'>"
+            "<button type='submit'>Log in</button></form></body></html>").encode("utf-8")
+
+
 def _make_login_handler(portal):
     class LoginHandler(_Base):
         def do_POST(self):
@@ -271,6 +306,7 @@ def _make_login_handler(portal):
                 return self._send(404, {"error": "not found"})
             raw = _read_body(self)
             user = password = None
+            is_form = False
             ip_text = None
             if self.client_address[0] == "127.0.0.1":
                 ip_text = self.headers.get("X-Sim-Client-IP")
@@ -281,6 +317,9 @@ def _make_login_handler(portal):
                         form = parse_qs(raw.decode("utf-8", "replace"), max_num_fields=10)
                         user = form.get("user", [None])[0]
                         password = form.get("password", [None])[0]
+                        is_form = True
+                        if self.client_address[0] == "127.0.0.1":
+                            ip_text = form.get("ip", [ip_text or PAGE_IP])[0] or PAGE_IP
                     else:
                         body = json.loads(raw.decode("utf-8", "replace"))
                         if isinstance(body, dict):
@@ -289,11 +328,25 @@ def _make_login_handler(portal):
                     user = password = None
             status = portal.attempt(ip_text, user, password, self.headers.get("User-Agent"),
                                     self.client_address[1])
+            if is_form:
+                return self._send(status, login_page(self._words(status, ip_text), user or "",
+                                                     ip_text or PAGE_IP), "text/html; charset=utf-8")
             msg = {200: "ok", 401: "wrong user or password", 403: "blocked", 429: "slow down",
                    400: "bad request"}[status]
             self._send(status, {"status": status, "result": msg})
 
+        def _words(self, status, ip_text):
+            if status != 403:
+                return _MSG[status]
+            info = portal.blocks.info(addr.canonical(ip_text) if ip_text else "127.0.0.1")
+            if not info:
+                return "403: blocked by Night Shift"
+            at = datetime.fromtimestamp(info[0], timezone.utc).strftime("%H:%M:%S")
+            return f"403: blocked by Night Shift, verified at {at} UTC, expires in {info[1]} s"
+
         def do_GET(self):
+            if self.path.split("?")[0] in ("/", "/index.html"):
+                return self._send(200, login_page(), "text/html; charset=utf-8")
             self._send(404, {"error": "not found"})
 
     return LoginHandler

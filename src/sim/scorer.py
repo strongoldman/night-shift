@@ -17,6 +17,7 @@ from nightshift.builder import Builder
 from nightshift.chain import Authority
 from nightshift.fileio import read_bounded_lines
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.reader import Reader
 from nightshift import rules
 from nightshift.trace import Trace
@@ -53,7 +54,7 @@ def run_pipeline(files):
     records, issues = [], {}
     for name in sorted(files):
         reader, builder = Reader(name), Builder()
-        gate = Gate(tmp, tmp, trace, Authority(StaticPermissions(config.TRUST_KEYS)), StandInActuator(), builder)
+        gate = Gate(tmp, tmp, trace, Authority(StaticPermissions(config.TRUST_KEYS)), StandInActuator(), LoginDomain(builder))
         for text, off, flags in read_bounded_lines(io.BytesIO(files[name])):
             before = dict(reader.counts)
             for rec in reader.feed(text, off, flags):

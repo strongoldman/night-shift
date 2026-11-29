@@ -36,6 +36,7 @@ Proof
   score [--seed N]                   simulator + scorer: accuracy, false blocks, injection catch rate
   variants                           every simulator variant on seeds 1-3
   soak --minutes N                   steady traffic for up to 8 min: memory flat, heartbeat fresh
+  timeline RUN [--from T --to T]     the audit trail: a run's trace as a step-by-step story
   check                              required files, no secrets, document numbers match the results
   ai-check                           one real OpenRouter call (needs your key in .env; never prints it)
     example: python run.py score --seed 4
@@ -188,6 +189,11 @@ def cmd_flypaper(root, args):
     return c(root, args)
 
 
+def cmd_timeline(root, args):
+    from nightshift.timeline import cmd_timeline as t
+    return t(root, args)
+
+
 def cmd_all(root, args):
     from nightshift.prove import cmd_all as a
     return a(root, args)
@@ -213,7 +219,7 @@ def cmd_variants(root, args):
     return c(root, args)
 
 
-COMMANDS = {"all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+COMMANDS = {"timeline": cmd_timeline, "all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

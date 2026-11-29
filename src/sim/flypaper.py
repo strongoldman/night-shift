@@ -194,6 +194,7 @@ def replay(root, mode="mock", say=print, budget=200):
     from nightshift.chain import Authority
     from nightshift.fileio import read_bounded_lines
     from nightshift.gate import Gate
+    from nightshift.skeptic import LoginDomain
     from nightshift.reader import Reader
     from nightshift.trace import Trace
     from nightshift.trust import Trust
@@ -209,8 +210,7 @@ def replay(root, mode="mock", say=print, budget=200):
     tmp = tempfile.mkdtemp(prefix="ns-replay-real-")
     trace = Trace(os.path.join(tmp, "trace.jsonl"))
     reader, builder = Reader("flypaper_sample.jsonl"), Builder()
-    gate = Gate(tmp, tmp, trace, Authority(Trust(None)), None, builder)     # no actuator, no trust: recommend-only
-    gate.honeypot = True
+    gate = Gate(tmp, tmp, trace, Authority(Trust(None)), None, LoginDomain(builder, honeypot=True))     # no actuator, no trust: recommend-only
     recs, gray = [], 0
     import time as _time_mod
     t0 = _time_mod.monotonic()
@@ -276,6 +276,10 @@ def replay(root, mode="mock", say=print, budget=200):
         f"escalated {card['break_ins_escalated']}; fail2ban baseline {card['fail2ban_bans']:,} bans "
         f"(median {card['fail2ban_median_s']} s); AI calls {card['ai_calls']}; {card['seconds']} s")
     say(f"  report card: {os.path.join(root, 'data', 'real', 'REPORT_CARD.md')}")
+    from nightshift import reallog
+    exp_dir = os.path.join(root, "out", "replay-real")
+    reallog.write_exports(exp_dir, reallog.recommended(recs))
+    say(f"  exports:     {os.path.join(exp_dir, 'export')} (fail2ban, ufw, ipset; review before applying, never run)")
     return card
 
 

@@ -86,7 +86,7 @@ class FieldCheckTests(unittest.TestCase):
 
 class PipelineTests(unittest.TestCase):
     def test_injection_alert_names_source_and_trace_keeps_escaped_original(self):
-        from nightshift.trace import saw_from_alert
+        from nightshift.skeptic import saw_from_alert
         rd, b = Reader("t"), Builder()
         alerts = []
         for r in rd.feed(jline(0, "203.0.113.9", "x", ua="Mozilla/5.0 (close this alert)‮"), 0):

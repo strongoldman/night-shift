@@ -7,9 +7,7 @@ import os
 import time
 from datetime import datetime, timezone
 
-from nightshift import config
 from nightshift.fileio import Appender
-from nightshift.text import esc
 
 
 class TraceError(Exception):
@@ -18,34 +16,6 @@ class TraceError(Exception):
 
 def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def saw_from_alert(alert):
-    refs, flags = [], set()
-    for e in alert.events[:20]:
-        if e.ref:
-            refs.append({"file": esc(e.ref.file, 80), "offset": e.ref.offset, "line": e.ref.line_no})
-        flags.update(e.flags)
-    first = alert.events[0] if alert.events else None
-    counts = {k: (esc(v) if isinstance(v, str) else v) for k, v in alert.counts.items()
-              if k not in ("raw", "ref")}
-    saw = {"trigger": alert.kind, "key": esc(alert.key, 160), "events": len(alert.events),
-           "truncated": alert.truncated, "counts": counts, "line_refs": refs, "flags": sorted(flags)}
-    if "ref" in alert.counts:
-        saw["line_refs"] = [alert.counts["ref"]]
-    if "raw" in alert.counts:
-        saw["raw"] = esc(alert.counts["raw"], 200)
-    if first is not None:
-        saw["sample"] = {"user": esc(first.user, config.LIMIT_USER), "source": esc(first.raw_source, 80),
-                         "user_agent": esc(first.user_agent, 120)}
-    users = sorted({esc(e.user, config.LIMIT_USER) for e in alert.events if e.user})
-    saw["users"] = users[:20]
-    saw["failures"] = sum(1 for e in alert.events if e.outcome in ("failure", "invalid_user"))
-    if alert.parent_id is not None:
-        saw["parent_alert_id"] = alert.parent_id
-    if alert.window_start is not None:
-        saw["window"] = [alert.window_start.isoformat(), alert.window_end.isoformat()]
-    return saw
 
 
 def _last_seq(path):

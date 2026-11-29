@@ -12,6 +12,7 @@ from nightshift import config, fileio, review, rules
 from nightshift.builder import Builder
 from nightshift.chain import Authority, InstanceLock
 from nightshift.gate import Gate
+from nightshift.skeptic import LoginDomain
 from nightshift.reader import Reader, Tailer
 from nightshift.trace import Trace
 
@@ -40,7 +41,7 @@ class Agent:
         self.state_dir = state_dir
         inner = getattr(self.authority, "inner", permissions)
         never, said = review.load_for_shift(state_dir, inner) if state_dir else (set(), [])
-        self.gate = Gate(root, run_dir, self.trace, self.authority, actuator, self.builder, never_block=never)
+        self.gate = Gate(root, run_dir, self.trace, self.authority, actuator, LoginDomain(self.builder), never_block=never)
         for line in said:
             self.trace.write({"type": "human_verdicts", "final_action": "escalate", "reasons": [line],
                               "tool_calls": []})

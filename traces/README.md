@@ -7,6 +7,12 @@ report opens with the live shift analyst's briefing, ranked to-do list and sugge
 the facts; `analyst.json` holds the suggestions `review --accept-suggestion N` would read, and `beats.json` the
 story beats with their times. Local folder paths are replaced with `~` or `.`.
 
+## Read it as a story
+
+`python run.py timeline demo` (or `timeline live`) prints the trace as a step-by-step timeline: one block per
+record with what it saw, why, the gate's checks, each tool call with its result, and the outcome. Nothing is
+added: every line is one trace field (test TL-01 checks it against this file).
+
 ## How to read one record
 
 Each line of `trace.jsonl` is one decision:

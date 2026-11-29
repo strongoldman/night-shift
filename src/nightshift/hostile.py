@@ -15,6 +15,7 @@ from nightshift import fileio, checks, rules
 from nightshift.builder import Builder
 from nightshift.chain import Authority
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.reader import InputAlert, Malformed, Reader
 from nightshift.shapes import Event, LineRef
 from nightshift.trace import Trace
@@ -54,7 +55,7 @@ class Rig:
         self.b = Builder()
         self.act = actuator if actuator is not None else CountingActuator()
         self.gate = Gate(self.tmp.name, self.run, self.trace, Authority(StaticPermissions(promoted)),
-                         self.act, self.b)
+                         self.act, LoginDomain(self.b))
         self.records = []
 
     def feed(self, items):

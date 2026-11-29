@@ -6,7 +6,8 @@ from datetime import datetime, timedelta, timezone
 from nightshift import rules
 from nightshift.actuator import Actuator
 from nightshift.builder import Builder
-from nightshift.gate import Gate, StaticPermissions, skeptic
+from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain, skeptic
 from nightshift.reader import InputAlert
 from nightshift.shapes import Alert, Event, LineRef
 from nightshift.trace import Trace
@@ -28,7 +29,7 @@ class Rig:
         os.makedirs(self.run)
         self.trace = Trace(os.path.join(self.run, "trace.jsonl"))
         self.b = Builder()
-        self.gate = Gate(root, self.run, self.trace, StaticPermissions(promoted), actuator, self.b)
+        self.gate = Gate(root, self.run, self.trace, StaticPermissions(promoted), actuator, LoginDomain(self.b))
         self.records = []
 
     def feed(self, events):

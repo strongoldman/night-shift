@@ -20,6 +20,7 @@ from nightshift.chain import Authority
 from nightshift.engine import Agent
 from nightshift.fileio import read_bounded_lines
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.reader import Reader
 from nightshift.shapes import Event, LineRef
 from nightshift.trace import Trace
@@ -123,7 +124,7 @@ def pipe(files, ai=None, perms=None, oracle=None, max_ai=None):
     for name in sorted(files):
         reader, builder = Reader(name), Builder()
         readers[name] = reader
-        gate = Gate(tmp, tmp, trace, auth, StandInActuator(), builder)
+        gate = Gate(tmp, tmp, trace, auth, StandInActuator(), LoginDomain(builder))
         for text, off, flags in read_bounded_lines(io.BytesIO(files[name])):
             before = dict(reader.counts)
             for rec in reader.feed(text, off, flags):
@@ -299,7 +300,7 @@ def drill_burst(root, say=print):
     tmp = tempfile.mkdtemp(prefix="ns-drill-burst-")
     trace = Trace(os.path.join(tmp, "trace.jsonl"))
     b = Builder()
-    gate = Gate(tmp, tmp, trace, Authority(StaticPermissions(config.TRUST_KEYS)), StandInActuator(), b)
+    gate = Gate(tmp, tmp, trace, Authority(StaticPermissions(config.TRUST_KEYS)), StandInActuator(), LoginDomain(b))
     t0 = datetime(2026, 11, 28, 3, 0, tzinfo=timezone.utc)
     evs = []
     for i in range(2000):

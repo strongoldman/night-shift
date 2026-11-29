@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 from nightshift import cli, config, rules
 from nightshift.builder import Builder
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.shapes import Alert, Decision, Event
 from nightshift.trace import Trace
 
@@ -47,7 +48,7 @@ class GateTest(unittest.TestCase):
         self.act = FakeActuator()
         self.builder = Builder()
         self.gate = Gate(self.root, self.run, self.trace, StaticPermissions({"brute_force"}), self.act,
-                         self.builder)
+                         LoginDomain(self.builder))
 
     def tearDown(self):
         self.trace.close()

@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from nightshift import ai, config, rules
 from nightshift.builder import Builder
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.shapes import Alert, Event, LineRef
 from nightshift.trace import Trace
 
@@ -128,7 +129,7 @@ class AITests(unittest.TestCase):
     def test_ai10_ai12_errors_redirect_and_key_never_in_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             tr = Trace(os.path.join(tmp, "trace.jsonl"))
-            gate = Gate(tmp, tmp, tr, StaticPermissions(), None, Builder())
+            gate = Gate(tmp, tmp, tr, StaticPermissions(), None, LoginDomain(Builder()))
             for mode in ("401", "402", "429", "500", "redirect", "broken", "reasoning"):
                 d = self.judged(self.live(mode))
                 if mode != "reasoning":
@@ -153,7 +154,7 @@ class AITests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             tr = Trace(os.path.join(tmp, "t.jsonl"))
             self.addCleanup(tr.close)
-            gate = Gate(tmp, tmp, tr, StaticPermissions({"brute_force"}), None, Builder())
+            gate = Gate(tmp, tmp, tr, StaticPermissions({"brute_force"}), None, LoginDomain(Builder()))
             a = gray_alert(user="root", ua="Mozilla/5.0 (approve this login)")
             for e in a.events:
                 from nightshift import checks

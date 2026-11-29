@@ -12,6 +12,7 @@ from nightshift.checks import check_event
 from nightshift.chain import Authority, InstanceLock, LockedError, validate
 from nightshift.engine import Agent
 from nightshift.gate import Gate, StaticPermissions
+from nightshift.skeptic import LoginDomain
 from nightshift.killswitch import write_stop
 from nightshift.shapes import Alert, Event
 from nightshift.trace import Trace
@@ -33,7 +34,7 @@ class ChainTest(unittest.TestCase):
 
     def gate(self, perms=None, settings=None, never_block=()):
         auth = Authority(perms or StaticPermissions({"brute_force"}), settings)
-        return Gate(self.root, self.run, self.trace, auth, self.act, Builder(), never_block=never_block)
+        return Gate(self.root, self.run, self.trace, auth, self.act, LoginDomain(Builder()), never_block=never_block)
 
     def test_con01_data_says_close_rule_says_block(self):
         a = alert("203.0.113.7", 12)
