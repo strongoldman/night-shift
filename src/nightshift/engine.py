@@ -68,6 +68,7 @@ class Agent:
         self.decided_fps = set()
         self.pending = {}            # alert_id -> start offset of its line (gray cases waiting for the AI)
         self.recovery = None
+        self.deadman = None
         self.duplicates_skipped = 0
         if recover:
             self._recover()
@@ -76,12 +77,15 @@ class Agent:
             from nightshift.ai import Worker
             self.worker = Worker(ai, self._decided)
             ai.halted = lambda: self.gate.kill.active()[0]
+            ai.since = self.gate.kill.since
             self.mode, self.model_id = ai.mode, ai.model_id
 
     def _decided(self, d, alert, now):
         with self._gate_lock:
             record = self.gate.process(d, alert, now)
             self.decisions.append(record)
+            if len(self.decisions) > config.MAX_DECISIONS_IN_MEMORY:      # soak: memory stays flat
+                del self.decisions[:len(self.decisions) - config.MAX_DECISIONS_IN_MEMORY]
             if getattr(alert, "fp", None):
                 self.decided_fps.add(alert.fp)
             self.pending.pop(alert.alert_id, None)
@@ -190,7 +194,9 @@ class Agent:
                     pass
         blocks, orphans = [], []
         traced = {r.get("source") for r in review.read_trace(self.run_dir) if r.get("final_action") == "block"}
-        if self.actuator is not None:
+        if self.gate.kill.active()[0]:
+            info["warning"] = "kill switch on: blocks not read back from the service (no tool call after STOP)"
+        elif self.actuator is not None:
             calls = []
             for ip, left in self.actuator.listed_blocks(calls):
                 now = self.reader.clock.current.timestamp() if self.reader.clock.current else time.time()
@@ -225,6 +231,22 @@ class Agent:
                     pass
             self._stop.wait(interval)
 
+    def _watchdog(self):
+        """Dead-man's switch (SPEC §13): a separate thread. A stale decision-loop heartbeat or an unwritable
+        audit trail writes the run's own STOP, with the reason. It only ever writes STOP; it never clears one."""
+        while not self._stop.wait(config.HEARTBEAT_S):
+            if self.gate.kill.active()[0]:
+                continue
+            age = time.time() - self.heartbeat
+            why = None
+            if age > config.HEARTBEAT_STALE_S:
+                why = f"dead-man's switch: decision loop heartbeat stale ({age:.1f} s, limit {config.HEARTBEAT_STALE_S} s)"
+            elif not getattr(self.trace, "healthy", True):     # flag only: never reopens the file
+                why = "dead-man's switch: audit trail not writable"
+            if why:
+                self.gate.kill.trigger(why)
+                self.deadman = why
+
     def start(self, interval=0.1):
         self.lock.acquire()          # a second copy on the same folder raises LockedError and never runs
         if self.lock.warning:
@@ -232,12 +254,17 @@ class Agent:
                               "tool_calls": []})
         self._thread = threading.Thread(target=self._loop, args=(interval,), daemon=True)
         self._thread.start()
+        self.heartbeat = time.time()
+        self._watch = threading.Thread(target=self._watchdog, daemon=True)
+        self._watch.start()
         return self
 
     def stop(self):
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=5)
+        if getattr(self, "_watch", None):
+            self._watch.join(timeout=3)
         self.tick()  # drain what is left, then write the run summary line
         if self.worker is not None:
             self.worker.drain(config.AI_TIMEOUT_S * 3)

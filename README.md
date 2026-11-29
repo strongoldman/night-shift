@@ -78,6 +78,19 @@ before a crash with no trace record yet is reported for review. `python run.py d
 process hard right as an attacker crosses the threshold, sends more traffic while nobody is on duty, restarts
 it, and checks: 0 lost, 0 duplicates, 0 blocks re-applied, the first attacker still blocked (hostile case 9).
 
+**Drills and the kill switch.** `python run.py drill all` runs 15 drills, each breaking one thing on purpose
+in its own temp folder: the AI down, returning garbage, slow or gullible (it agrees with every dangerous
+action); 10% of log lines corrupted; 2,000 brute-force alerts in 10 minutes; a hard kill and restart; truncated
+state; the kill switch with calls in flight; a frozen decision loop; an admin-API outage; an AI budget of 3;
+skewed clocks; an unwritable audit trail; and 10,000 junk requests hiding 3 attacks. Last run: 15/15 PASS in
+107 s. **Kill-switch latency: 0.03 s** (runs measured 0.027–0.04 s) (STOP file to the last possible action; `drill kill_switch`). Both
+calls in flight at STOP (an AI call and a block) are cancelled and traced as `cancelled_by_kill_switch`, there are
+0 tool calls after STOP, and that still holds after a restart. A watchdog thread is the **dead-man's
+switch**: a decision-loop heartbeat older than 10 s, or an unwritable audit trail, writes the run's STOP with the
+reason (`drill dead_man`: STOP after 10.1 s). `python run.py soak --minutes 8` replays 8 hours of night
+(event time runs 60× faster) through the real agent and the service: 4,906 decisions, 320 verified actions,
+memory levels off at about 24 MB (second-half growth +0.66 MB).
+
 **Simulator and scorer.** `python run.py score --seed N` writes about 300 seeded situations (47 attack and
 benign variants) as auth.log and JSON-lines files with a separate answer key, runs the real pipeline over them,
 then grades. Hold-out seeds 4 and 5: accuracy 100%, 0 false blocks, 0 break-ins closed or blocked, injection
@@ -99,6 +112,8 @@ python run.py demo --quick     # the 15 s slice
 python run.py rehearse --times 3   # check the demo's 11 beats, spacing and time
 python run.py serve            # stay on duty; then, in a second terminal: python run.py attack brute
 python run.py drill restart    # kill the agent hard mid-attack, restart, check nothing lost or doubled
+python run.py drill all        # every drill (kill switch, dead-man's switch, outages, floods, AI failures)
+python run.py soak --minutes 8 # steady traffic: memory flat, heartbeat fresh
 python run.py score --seed 4   # simulator + scorer (variants: python run.py variants)
 python run.py review           # morning review of the last run (--approve N / --undo N)
 python run.py unblock IP       # remove a block, never block that address again

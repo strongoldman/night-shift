@@ -212,13 +212,44 @@ def drill_restart(root, say=print):
                 "expected": len(expected)}
 
 
-DRILLS = {"restart": drill_restart}
+from nightshift import drills as _d  # noqa: E402
+
+DRILLS = {"ai_down": _d.drill_ai_down, "ai_garbage": _d.drill_ai_garbage, "ai_slow": _d.drill_ai_slow,
+          "ai_gullible": _d.drill_ai_gullible, "malformed": _d.drill_malformed, "burst": _d.drill_burst,
+          "restart": drill_restart, "corrupt_state": _d.drill_corrupt_state, "kill_switch": _d.drill_kill_switch,
+          "dead_man": _d.drill_dead_man, "admin_outage": _d.drill_admin_outage, "budget": _d.drill_budget,
+          "clock_skew": _d.drill_clock_skew, "disk_full": _d.drill_disk_full, "noise_flood": _d.drill_noise_flood}
+
+
+def run_all(root, say=print):
+    """Every drill in turn. Returns (all passed, [(name, ok, seconds)])."""
+    rows = []
+    for name, fn in DRILLS.items():
+        say(f"--- drill {name}")
+        t0 = time.monotonic()
+        try:
+            ok, _ = fn(root, say)
+        except Exception as e:  # noqa: BLE001 - one broken drill is a FAIL, never a crash of the rest
+            say(f"drill {name}: FAIL (crashed: {type(e).__name__}: {e})")
+            ok = False
+        rows.append((name, ok, round(time.monotonic() - t0, 1)))
+    n = sum(1 for _, ok, _ in rows if ok)
+    say(f"drill all: {n}/{len(rows)} PASS" + ("" if n == len(rows) else " · FAIL: " + ", ".join(
+        name for name, ok, _ in rows if not ok)) + f" ({sum(s for *_, s in rows):.0f} s)")
+    return n == len(rows), rows
 
 
 def cmd_drill(root, args, say=print):
     name = args[0] if args else ""
+    if name == "all":
+        ok, _ = run_all(root, say)
+        return 0 if ok else 1
     if name not in DRILLS:
-        say(f"usage: python run.py drill {'|'.join(DRILLS)}")
+        say(f"usage: python run.py drill {'|'.join(DRILLS)}|all")
         return 2
-    ok, _ = DRILLS[name](root, say)
+    try:
+        ok, _ = DRILLS[name](root, say)
+    except Exception as e:  # noqa: BLE001
+        say(f"drill {name}: FAIL (crashed: {type(e).__name__}: {e})")
+        ok = False
     return 0 if ok else 1

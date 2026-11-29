@@ -184,6 +184,7 @@ class AI:
         self.calls, self.hour = 0, []
         self.model_id = (self.client.model if self.client else "none") if self.mode == "live" else self.mode
         self.halted = lambda: False      # set by the agent: the kill switch (no AI call after STOP)
+        self.since = lambda: None        # set by the agent: seconds since STOP (for the cancelled-call record)
 
     def _budget_ok(self, now_s):
         self.hour = [t for t in self.hour if now_s - t < 3600]
@@ -225,6 +226,7 @@ class AI:
             info.update({k: v for k, v in meta.items() if v is not None})
             if err == "cancelled_by_kill_switch":
                 info["status"] = "cancelled_by_kill_switch"
+                info["after_stop_s"] = self.since()
                 return self._escalate(d, info, "ai_kill_switch")
             if err:
                 return self._escalate(d, info, "ai_timeout" if err == "timeout" else "ai_error", err)

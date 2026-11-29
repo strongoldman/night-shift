@@ -56,3 +56,14 @@ How to read it, honestly:
 - `python run.py drill restart`: PASS (agent process killed hard as an attacker crosses the threshold; 0 lost of
   6 expected alerts, 0 duplicates, 1 block call per address on the service, the first attacker still refused 403
   after the restart).
+
+## Measured by drills
+
+| Claim | Command | Result |
+|---|---|---|
+<!-- kill-switch latency -->
+| Kill-switch latency (STOP file → last possible action) | `python run.py drill kill_switch` | **0.03 s** (< 1 s), 2 in-flight calls cancelled (AI + admin), 0 tool calls after STOP, PASS (2026-11-29 14:54 UTC) |
+<!-- /kill-switch latency -->
+<!-- soak -->
+| Soak: flat memory, agent alive | `python run.py soak --minutes 8` | PASS: second-half growth +0.66 MB over 8 min (8.0 h of night) (2026-11-29 14:31 UTC) |
+<!-- /soak -->

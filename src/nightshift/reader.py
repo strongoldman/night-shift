@@ -195,7 +195,7 @@ class Reader:
             try:
                 obj = json.loads(s)
             except (ValueError, RecursionError):
-                return "json_events"
+                return "unknown_json"     # broken JSON: flagged, and the format is learned from a line that parses
             if isinstance(obj, dict) and isinstance(obj.get("events"), list):
                 return "json_alerts"
             return "json_events"
@@ -204,7 +204,7 @@ class Reader:
         low = [c.strip().lower() for c in s.split(",")]
         if len(low) >= 2 and any(c in FIELD_SYNONYMS["src_ip"] for c in low):
             return "csv"
-        return "syslog"
+        return "unknown"         # junk: read as syslog, but the format is learned from the next real line
 
     def feed(self, text, offset, flags=()):
         """Feed one line (already CR-stripped, bounded). Returns a list of output records."""
@@ -234,6 +234,14 @@ class Reader:
     def _parse(self, text, ref, flags):
         if self.fmt is None:
             self.fmt = self.detect(text)
+            if self.fmt in ("unknown", "unknown_json"):
+                kind, self.fmt = self.fmt, None
+                try:
+                    if kind == "unknown_json":
+                        return self._json(text, ref, list(flags))
+                    return self._syslog(text, ref, list(flags))
+                except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as e:
+                    return self._bad(ref, f"unreadable ({type(e).__name__})", text)
             if self.fmt == "csv":
                 self.csv_header = [c.strip().lower() for c in next(csv.reader([text]))]
                 return []

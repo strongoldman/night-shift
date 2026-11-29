@@ -116,6 +116,23 @@ def skeptic(decision, alert):
     return False
 
 
+def ai_tool_call(info):
+    """The AI review as a tool call in the trace (it ran before the gate). None if no call was made."""
+    if not isinstance(info, dict) or not info.get("used") or "ms" not in info:
+        return []
+    st = info.get("status") or ("error" if info.get("error") else "ok")
+    c = {"tool": "ai.openrouter" if info.get("mode") == "live" else "ai.mock",
+         "request": {"model": info.get("model_id"), "input": "computed features only"},
+         "response": {"verdict": info.get("verdict") or "escalate", "error": info.get("error")},
+         "ms": info.get("ms"), "result": st if st == "cancelled_by_kill_switch" else ("error" if info.get("error") else "ok")}
+    if st == "cancelled_by_kill_switch":
+        c["after_stop_s"] = info.get("after_stop_s")
+        c["response"] = {"status": None, "cancelled": True}
+    if info.get("cost") is not None:
+        c["cost"] = info.get("cost")
+    return [c]
+
+
 class Gate:
     def __init__(self, root, run_dir, trace, permissions, actuator=None, builder=None, never_block=(),
                  on_halt=None):
@@ -207,7 +224,7 @@ class Gate:
         """Run the gate for one decision. Returns the trace record that was written (or attempted)."""
         t0 = time.monotonic()
         self.counts["decisions"] += 1
-        tool_calls = []
+        tool_calls = ai_tool_call(d.ai)
         if d.permission_key:
             d.permission_state = self.perms.state(d.permission_key)
 

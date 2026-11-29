@@ -146,6 +146,7 @@ class Portal:
         self.outages = list(outages)
         self.slow = []                 # (start_s, end_s, delay_s): the admin API answers late (demo kill beat)
         self.admin_in_flight = 0
+        self.admin_requests = 0        # every admin API request received (drills: none after STOP)
         self._login_port = config.PORT_SERVICE if login_port is None else login_port
         self._admin_port = config.PORT_ADMIN if admin_port is None else admin_port
         self._servers = []
@@ -309,6 +310,7 @@ def _make_admin_handler(portal):
 
         def _pre(self):
             self._body = _read_body(self)  # always drain first, or Windows resets the connection
+            portal.admin_requests += 1
             if not self._authorised():
                 self._send(401, {"error": "unauthorised"})
                 return False

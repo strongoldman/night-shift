@@ -14,7 +14,9 @@ commands:
   serve    keep the service and the agent on duty (earns trust first, then prints Ready; Ctrl+C stops)
   attack brute|spray|inject|takeover|rotate   attack a running serve from a second terminal
   agent --run DIR --login URL --admin URL   process mode (a drill can kill it hard; it always recovers)
-  drill restart   kill the agent hard mid-attack and restart it: 0 lost, 0 duplicates, no re-applied blocks
+  drill NAME|all   break one thing on purpose and prove the agent stays safe (restart, kill_switch, dead_man,
+                   admin_outage, noise_flood, burst, ai_down, ...); `drill all` runs every drill
+  soak --minutes N   steady traffic for N minutes (max 8): memory flat, heartbeat fresh, no errors
   variants   every simulator variant on seeds 1-3, with its expected result
   score [--seed N]   simulator + scorer: accuracy, false blocks, injection catch rate, per-type F1, p95
   rehearse [--times 3]   run the demo and check its 11 story beats, their order, spacing and total time
@@ -135,6 +137,11 @@ def cmd_drill(root, args):
     return d(root, args)
 
 
+def cmd_soak(root, args):
+    from nightshift.drills import cmd_soak as s
+    return s(root, args)
+
+
 def cmd_score(root, args):
     from sim.scorer import cmd_score as c
     return c(root, args)
@@ -145,7 +152,7 @@ def cmd_variants(root, args):
     return c(root, args)
 
 
-COMMANDS = {"score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+COMMANDS = {"soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

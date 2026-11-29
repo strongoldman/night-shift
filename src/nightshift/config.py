@@ -118,6 +118,7 @@ BASE_PROTECTED = ("192.0.2.0/28", "127.0.0.0/8", "::1/128")
 # Heartbeat and durability
 HEARTBEAT_S = 1
 HEARTBEAT_STALE_S = 10
+MAX_DECISIONS_IN_MEMORY = 2000   # the agent keeps the last N records in memory (the trace keeps all)
 FSYNC_MIN_INTERVAL_S = 1.0
 
 # Address lists

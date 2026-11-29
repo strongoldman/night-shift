@@ -15,7 +15,8 @@ from nightshift import config
 from nightshift.fileio import atomic_write_json
 
 TOOL_WORDS = {"admin.block": "block", "admin.list": "check list", "probe.login": "probe login",
-              "admin.unblock": "undo block", "file.stop": "kill switch"}
+              "admin.unblock": "undo block", "file.stop": "kill switch", "ai.mock": "AI review (mock)",
+              "ai.openrouter": "AI review"}
 
 
 def plain_decision(r):
@@ -40,6 +41,8 @@ def plain_call(c):
     if c.get("result") == "cancelled_by_kill_switch":
         return bits[0] + " → cancelled (kill switch)"
     st = resp.get("status")
+    if str(c.get("tool", "")).startswith("ai."):
+        return bits[0] + (f" → {resp.get('verdict')}" if c.get("result") == "ok" else f" → {resp.get('error')}, left for you")
     if c.get("tool") == "probe.login":
         return bits[0] + (" → refused 403" if st == 403 else f" → {st}")
     if c.get("tool") == "admin.list":
