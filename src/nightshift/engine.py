@@ -192,7 +192,8 @@ class Agent:
             if r.get("final_action") in ("block", "throttle") and (r.get("saw") or {}).get("window"):
                 try:
                     from datetime import datetime
-                    self.gate.executed_blocks.append(datetime.fromisoformat(r["saw"]["window"][1]).timestamp())
+                    self.gate.count_block(datetime.fromisoformat(r["saw"]["window"][1]).timestamp(),
+                                          r.get("source"))
                 except (ValueError, TypeError, IndexError):
                     pass
         blocks, orphans = [], []

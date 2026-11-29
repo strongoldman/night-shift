@@ -25,6 +25,11 @@ def plain(record):
         return f"Night Shift: blocked {src}, verified (listed, probe refused {v.get('probe')})"
     if ref == "unverified_action":
         return f"Night Shift: couldn't prove the block on {src}, so rolled it back"
+    if ref in ("block_cap", "reserve"):
+        why = ("the hourly block limit is reached" if ref == "block_cap"
+               else "the last blocks of the hour are kept for the most serious attacks")
+        return (f"Night Shift: would block {src}, but {why} ({config.MAX_BLOCKS_PER_HOUR} per hour): "
+                f"slowed it down (429) instead; left for your review")
     if ref == "kill_switch":
         return f"Night Shift: would {wd} {src}: refused, the kill switch is on"
     if ref == "only_recommending":

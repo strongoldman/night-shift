@@ -52,6 +52,7 @@ def run_serve(root, say=print, stop_event=None, login_port=None, admin_port=None
     portal = Portal(run_dir, login_port=login_port, admin_port=admin_port).start()
     portal.passwords[GUEST_USER] = GUEST_PASSWORD
     warm = traffic.warmup_attackers(32, seed)
+    holder = {}
     oracle = Oracle(warm)
     mode = os.environ.get("NIGHTSHIFT_AI", "mock")
     ai = AI(mode, root=root) if mode not in ("mock", "mock:obeys_injection") else None
@@ -60,9 +61,15 @@ def run_serve(root, say=print, stop_event=None, login_port=None, admin_port=None
         if oracle.apply(trust, r) not in (None, "neutral"):
             pass
         say(plain(r))
+        if r.get("refusal") in ("block_cap", "reserve") and "writer" in holder:
+            holder["writer"].story(f"Block limit reached ({config.MAX_BLOCKS_PER_HOUR} per hour): "
+                                   f"{r.get('source')} slowed down instead, left for your review")
     agent = Agent(root, run_dir, portal.log_path, trust, Actuator(portal.admin_url, portal.login_url, portal.token),
                   on_decision=on_decision, ai=ai, state_dir=sd)
-    writer = StatusWriter(agent, run_dir, agent.authority)
+    # the warm-up is a scripted rehearsal to earn trust: its blocks never use the hourly block limit (also when a
+    # restart re-reads the log), so the human's own attacks get the full budget; the limit itself is unchanged
+    agent.gate.rehearsal = set(warm)
+    writer = holder["writer"] = StatusWriter(agent, run_dir, agent.authority)
     server = StatusServer(run_dir, config.PORT_STATUS if status_port is None else status_port).start()
     stop_event = stop_event or threading.Event()
     try:

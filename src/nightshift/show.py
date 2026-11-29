@@ -285,7 +285,7 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
     say(f"Done in {total} s: {len(agent.decisions)} decisions, {len(blocks)} verified block(s), "
         f"{len(director.beats)}/11 story beats.")
     say(f"Kill switch: {halted_line.get('text', 'not reached')}; tool calls after STOP: {after_stop}")
-    say(f"Report: {agent.report_path}")
+    say(f"Report: {agent.report_path}  (and {os.path.splitext(agent.report_path)[0] + '.html'})")
     say(f"Trace: {os.path.join(run_dir, 'trace.jsonl')}")
     say("Every decision above was made live by the agent; nobody touched the keyboard.")
     return result

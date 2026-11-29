@@ -93,6 +93,8 @@ class Gate:
         self.domain = domain if domain is not None else NoDomain()
         self.never_block = {addr.canonical(a) for a in never_block if addr.canonical(a)}
         self.executed_blocks = deque()   # event times of executed blocks (rolling 60 min)
+        self.block_sources = deque()     # the address of each entry above, same order
+        self.rehearsal = set()           # serve's scripted warm-up addresses: their blocks never use the hourly limit
         self.on_halt = on_halt
         self.executed_throttles = deque()
         self.active = {}                 # target -> event-time expiry of our block/throttle on it
@@ -143,6 +145,8 @@ class Gate:
             edge = now.timestamp() - 3600
             while self.executed_blocks and self.executed_blocks[0] < edge:
                 self.executed_blocks.popleft()
+                if self.block_sources:
+                    self.block_sources.popleft()
         n = len(self.executed_blocks)
         if n >= config.MAX_BLOCKS_PER_HOUR:
             return "block_cap"
@@ -260,6 +264,23 @@ class Gate:
             self.executed_throttles.popleft()
         return len(self.executed_throttles) < config.MAX_THROTTLES_PER_HOUR
 
+    def count_block(self, t, source):
+        """One executed block toward the hourly limit (MAX_BLOCKS_PER_HOUR); a warm-up rehearsal block is not one."""
+        if source in self.rehearsal:
+            return
+        self.executed_blocks.append(t)
+        self.block_sources.append(source)
+
+    def release_rehearsal(self, sources):
+        """Blocks of a scripted warm-up (serve's trust rehearsal) stop counting toward the hourly limit, so the
+        human's own attacks start with the full budget. The limit itself never changes, and every other block
+        (before or after a restart) still counts. Returns how many were released."""
+        keep = [(t, s) for t, s in zip(self.executed_blocks, self.block_sources) if s not in set(sources)]
+        released = len(self.executed_blocks) - len(keep)
+        self.executed_blocks = deque(t for t, _ in keep)
+        self.block_sources = deque(s for _, s in keep)
+        return released
+
     def _budget_alarm(self, now):
         """W2 decoy alarm: once per hour, a high-priority item when the block budget is used up."""
         t = now.timestamp() if now else time.time()
@@ -303,7 +324,7 @@ class Gate:
             d.final_action = "block"
             self.counts["acted"] += 1
             t = now.timestamp() if now else time.time()
-            self.executed_blocks.append(t)
+            self.count_block(t, d.source)
             self.active[d.source] = t + (d.ttl_s or config.BLOCK_TTL_S)
         else:
             self._refuse(d, result.get("code", "unverified_action"))

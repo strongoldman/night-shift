@@ -172,3 +172,26 @@ class StopResumeTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(os.path.join(root, "state", "STOP")))
                 self.assertEqual(cli.main(["resume", "--run", "../x"], root), 2)
             self.assertIn("cleared", buf.getvalue())
+
+
+class RehearsalReleaseTest(unittest.TestCase):
+    """Clone test finding: serve's warm-up blocks used up the hourly limit, so a restarted serve could not block the
+    human's own attack. The warm-up's blocks are released; the limit still holds for every other block."""
+
+    def test_warmup_blocks_released_and_limit_unchanged(self):
+        from nightshift import config
+        from nightshift.gate import Gate
+        g = Gate.__new__(Gate)
+        from collections import deque
+        g.executed_blocks, g.block_sources, g.rehearsal = deque(), deque(), set()
+        warm = [f"203.0.113.{i}" for i in range(1, 9)]
+        for i, ip in enumerate(warm + ["203.0.113.200", "203.0.113.201"]):
+            g.count_block(1000.0 + i, ip)
+        self.assertEqual(len(g.executed_blocks), config.MAX_BLOCKS_PER_HOUR)
+        self.assertEqual(g.release_rehearsal(set(warm)), 8)
+        self.assertEqual(list(g.block_sources), ["203.0.113.200", "203.0.113.201"])
+        self.assertEqual(g.release_rehearsal({"198.51.100.1"}), 0)      # nothing else is ever released
+        g.rehearsal = set(warm)                                          # serve sets this before it starts
+        g.count_block(2000.0, warm[0])                                   # a warm-up re-block (restart): not counted
+        g.count_block(2001.0, "203.0.113.202")                           # a human's attack: counted
+        self.assertEqual(list(g.block_sources), ["203.0.113.200", "203.0.113.201", "203.0.113.202"])

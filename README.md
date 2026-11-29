@@ -24,7 +24,7 @@ a kill switch even while allowed to act.
 
 ## Quick start (under 2 minutes: 77.6 s measured from clone to the finished report)
 
-Needs **Python 3.11+** and nothing else. No API key, no account, no install.
+Needs **Python 3.11+** (check with `python --version`) and Git to clone; nothing else. No API key, no account, no install.
 
 ```
 git clone https://github.com/strongoldman/night-shift
