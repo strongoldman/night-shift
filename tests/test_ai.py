@@ -72,6 +72,7 @@ class AITests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.srv.shutdown()
+        cls.srv.server_close()
 
     def live(self, mode, timeout=1.0):
         return ai.AI("live", client=ai.LiveClient(FAKE_KEY, url=f"{self.base}/{mode}/chat", timeout=timeout))
