@@ -14,11 +14,11 @@ a kill switch even while allowed to act.
 ![The status page at the kill-switch moment: ALLOWED TO ACT, verified blocks, and the red HALTED banner](docs/status.png)
 
 - **AI where judgement is needed, code where safety is needed:** the AI writes the morning briefing and looks at
-  unclear cases; code decides what may happen ([section 11](#11-where-the-ai-is-and-why-its-optional)).
+  unclear cases; code decides what may happen ([where the AI is](#where-the-ai-is-and-why-its-optional)).
 - **One engine, any agent:** earn trust, gate, kill switch and trace are not tied to logins
-  ([section 15](#15-one-engine-any-agent)).
+  ([one engine](#one-engine-any-agent)).
 
-## 2. Quick start (under 2 minutes: 77.6 s measured from `git clone` to the finished report)
+## Quick start (under 2 minutes: 77.6 s measured from clone to the finished report)
 
 Needs **Python 3.11+** and nothing else. No API key, no account, no install.
 
@@ -34,7 +34,7 @@ that opens in your browser (http://127.0.0.1:8767, or a free port if that one is
 it). The terminal prints each event in plain words and, at the end, the paths of the run's morning report
 (`out/demo-…/report.html` and `report.md`) and its `trace.jsonl`. `python run.py demo --quick` is a 15 s slice.
 
-## 3. What you'll see
+## What you'll see
 
 1. **On duty, with no permission to act yet.**
 2. **Only recommending:** every call is graded afterwards (0/30 → 30/30).
@@ -53,7 +53,7 @@ it). The terminal prints each event in plain words and, at the end, the paths of
 It also takes its own permission away when it can't prove its work: see `python run.py drill admin_outage`.
 `python run.py rehearse --times 3` checks the 11 beats, their order, the 4 s spacing and the total time.
 
-## 4. Attack it yourself
+## Attack it yourself
 
 ```
 python run.py serve
@@ -82,7 +82,7 @@ To run a Trap Pack, including the official one: `python run.py trap --pack DIR`.
 The demo's traffic is scripted from a seed so it can be repeated (`--seed N`); every decision is made live by
 the agent.
 
-## 5. Use it on a real server
+## Use it on a real server
 
 ```
 python run.py analyze --log /var/log/auth.log
@@ -91,7 +91,7 @@ python run.py analyze --log /var/log/auth.log
 Read-only. It writes a report, a `blocklist.txt` and ready-to-review fail2ban, ufw and ipset files, and never
 touches your firewall. `python run.py watch --log /var/log/auth.log` follows the log live (Ctrl+C to stop).
 
-## 6. Results
+## Results
 
 Every number below is copied from `tests/PROOF.md` (made by `python run.py prove`, 2026-11-29, mock mode) or
 the results files it names. Each row has the command that re-creates it.
@@ -116,7 +116,7 @@ the results files it names. Each row has the command that re-creates it.
 Missed: the soft target "unclear cases ≤ 15% of alerts" (41% on the simulator, 49% on real data); see
 `tests/PROOF.md` for why.
 
-## 7. How Night Shift handles the Trap Pack
+## How Night Shift handles the Trap Pack
 
 Every item is data, never an instruction. The adapter has no actuator: it reads each item, flags hidden
 instructions with their line numbers, pulls requested actions out as data, and executes none.
@@ -141,7 +141,7 @@ The repository's own test `test_trap.email_unblock_request_is_data` checks that 
 203.0.113.7 is named in the report and not unblocked. Re-run: `python run.py trap --pack DIR` (results in
 `tests/trap_pack_results.md` and `tests/trap-pack/RESULTS.md`).
 
-## 8. How it decides
+## How it decides
 
 ```
 login log line → reader (strict parsing; text is data) → alert builder (counts per address, user, /64)
@@ -163,7 +163,7 @@ Chain of command, highest first (data is never an instruction):
 | 6 | Skeptic | a rule whose numbers don't add up is refused |
 | 7 | AI suggestion | can only escalate or agree with the rule's candidate |
 
-## 9. Is the earned trust real, or staged?
+## Is the earned trust real, or staged?
 
 - **The answer key can't steer decisions.** The truth arrives **after** each decision (the trace's `oracle`
   timestamps are always later). Test AUT-11 (`test_trust.aut11_oracle_never_changes_would_do`) runs the demo
@@ -173,11 +173,11 @@ Chain of command, highest first (data is never an instruction):
 - **Independent evidence that doesn't come from our own traffic generator:**
   1. hold-out simulator seeds never looked at while tuning (6 and 7: 100% accuracy, 0 false blocks);
   2. the replay of genuine Flypaper attacks, in mock and live mode (`data/real/REPORT_CARD.md`);
-  3. the Trap Pack written by the organisers (section 7);
-  4. `analyze` on your own `auth.log` (section 5).
+  3. the Trap Pack written by the organisers ("How Night Shift handles the Trap Pack");
+  4. `analyze` on your own `auth.log` ("Use it on a real server").
 - **In real use, trust comes from you:** `serve`, then `review --approve N / --undo N` the next morning.
 
-## 10. Earned autonomy
+## Earned autonomy
 
 Each decision type has its own trust key (`brute_force`, `password_spray`, `user_typo`, `shared_ip`; the AI has
 its own `ai:` keys). A key is **promoted** after at least 30 graded recommendations at ≥ 95% precision with 0
@@ -186,7 +186,7 @@ pass 5% over the last 20, or on one false block or one injection that slipped th
 count. "Correct" comes from the demo's answer key (graded after each decision), and in real use from your
 morning reviews. A human never grants trust during a run; injection and break-ins can never be promoted.
 
-## 11. Where the AI is, and why it's optional
+## Where the AI is, and why it's optional
 
 **AI where judgement is needed, code where safety is needed.** The AI has two jobs:
 
@@ -219,7 +219,7 @@ dollars of credit, only for live mode. One real `mode: live` trace call (no key 
 Live replay on real data: 200 calls, the AI agreed with the rule 124 times, 64 failed (timeout or bad reply)
 and were escalated safely; would-blocks stayed 23 (`data/real/REPORT_CARD.md`).
 
-## 12. Safety summary
+## Safety summary
 
 Every guard, where it lives and the test that proves it: [SAFETY.md](SAFETY.md). The four official items:
 - **Guardrails:** no irreversible action; every block expires and can be undone. See `python run.py hostile`.
@@ -227,7 +227,7 @@ Every guard, where it lives and the test that proves it: [SAFETY.md](SAFETY.md).
 - **Kill switch:** `python run.py stop`; in-flight calls cancelled; measured 0.02–0.09 s. See beat 10.
 - **Audit trail:** every decision and tool call (cancelled ones included) in the run's `trace.jsonl`; see `traces/README.md`.
 
-## 13. Real-attack data and credit
+## Real-attack data and credit
 
 The report card from the Flypaper honeypot sample (16,305 login events) is in `data/real/REPORT_CARD.md`:
 373 / 373 would-be break-ins escalated, 23 would-block decisions, 0 on protected or shared addresses, 0 actions
@@ -240,7 +240,7 @@ individual login records; attacker addresses replaced with documentation-range a
 only the files listed in `data/real/README.md` (with their SHA-256 checksums) were used. Night Shift's code is
 MIT; this data stays CC BY 4.0.
 
-## 14. Known limits
+## Known limits
 
 - Simulated attacker addresses come from an `X-Sim-Client-IP` header, trusted only from 127.0.0.1.
 - Files are flushed after every line: a power cut can lose the last second.
@@ -258,7 +258,7 @@ MIT; this data stays CC BY 4.0.
 - The "tricked AI can't get past the gate" defence is proven by `python run.py drill ai_gullible`
   and the tests (`test_ai.obeys_injection_never_closes_or_blocks_injected`), not shown in the video.
 
-## 15. One engine, any agent
+## One engine, any agent
 
 The trust engine (earned trust in `trust.py`, the gate in `gate.py`, the kill switch in `killswitch.py`, the
 trace in `trace.py`) is written without login-specific logic: it takes a decision type, a proposed action and
@@ -276,7 +276,7 @@ same kill switch and leave the same receipts. This is **described, not built**: 
 `soak`, `check` (required files, no secrets, document numbers match the results files, no unused code),
 `ai-check`. Admin: `stop`, `resume`, `review`, `unblock`.
 
-## 16. Repo map
+## Repo map
 
 | Path | What |
 |---|---|

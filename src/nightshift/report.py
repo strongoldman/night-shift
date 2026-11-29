@@ -170,12 +170,12 @@ def to_markdown(s):
     L += ["", "## 4. Waiting for your review", ""]
     L += _queue_lines(s["queue"]) or ["- nothing waiting"]
     L += ["", "## 5. Hostile content flagged", ""]
-    L += [f"- {_t(h['source'])}: {_t(h['type'])}, flags {_t(', '.join(h['flags']))}, tags "
+    L += [f"- {_t(h['source'])}: {_t(h['type'])}, found by: {_t(_flag_words(h['flags']))}, tags "
           f"{_t(', '.join(h['tags']))}, user field shown as data: `{_t(h['sample_user'], 80)}` → {_t(h['action'])}"
           for h in s["hostile"]] or ["- none"]
     L += ["", "## 6. Trust changes", ""]
-    L += [f"- {_t(t['what'])}: {_t(t['key'])} ({_t(t['why'])})" for t in s["trust"]] or ["- none"]
-    L += ["", "## 7. Kill switch events", ""] + ([f"- {_t(k)}" for k in s["kill"]] or ["- none"])
+    L += [f"- {_t(t['what'])}: {_t(t['key']).replace('_', ' ')} ({_t(t['why'])})" for t in s["trust"]] or ["- none"]
+    L += ["", "## 7. Kill switch events", ""] + ([f"- {_utc(_t(k))}" for k in s["kill"]] or ["- none"])
     L += ["", "## 8. Numbers", ""] + [f"- {k}: {_t(v)}" for k, v in s["numbers"].items()]
     return "\n".join(L) + "\n"
 
@@ -204,6 +204,21 @@ def _queue_lines(queue):
     return out
 
 
+def _flag_words(flags):
+    """'injection:c3_user_shape:user' → 'user shape (user field)': plain words for the reader."""
+    out = []
+    for f in flags:
+        parts = str(f).split(":")
+        what = re.sub(r"^c\d+_", "", parts[1] if len(parts) > 1 else parts[0]).replace("_", " ")
+        out.append(what + (f" ({parts[2]} field)" if len(parts) > 2 else ""))
+    return ", ".join(dict.fromkeys(out)) or "-"
+
+
+def _utc(text):
+    """'2026-11-29T17:57:09+00:00' → '2026-11-29 17:57:09 UTC'."""
+    return re.sub(r"(\d{4}-\d\d-\d\d)T(\d\d:\d\d:\d\d)(?:\.\d+)?\+00:00", r"\1 \2 UTC", text)
+
+
 def to_html(md):
     """Every value is already escaped for text; this escapes it again for HTML and adds light structure."""
     body = []
@@ -211,7 +226,11 @@ def to_html(md):
         h = re.sub(r"`([^`]*)`", r"<code>\1</code>", html.escape(line, quote=True))
         if line.startswith("## "):
             body.append(f"<h2>{h[3:]}</h2>")
-        elif line.startswith("- ") or re.match(r"^\d+\. ", line):
+        elif line.startswith("  undo: "):
+            body.append(f"<p class=undo>{h.strip()}</p>")
+        elif line.startswith("- "):
+            body.append(f"<p class=item>{h[2:]}</p>")
+        elif re.match(r"^\d+\. ", line):
             body.append(f"<p class=item>{h}</p>")
         elif line.strip():
             body.append(f"<p>{h}</p>")
@@ -219,7 +238,7 @@ def to_html(md):
             "<style>body{font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;max-width:900px;margin:28px auto;"
             "padding:0 20px;background:#fff;color:#16181d}h2{margin-top:30px;padding-bottom:4px;font-size:21px;"
             "border-bottom:2px solid #e3e6eb}p:first-of-type{font-size:22px;font-weight:700}"
-            ".item{margin:6px 0 6px 12px}code{font:14px ui-monospace,Consolas,monospace;background:#f1f3f6;"
+            ".item{margin:6px 0 6px 12px;padding-left:14px;border-left:3px solid #c9ced6}.undo{margin:2px 0 12px 29px;font-size:14px}code{font:14px ui-monospace,Consolas,monospace;background:#f1f3f6;"
             "padding:1px 5px;border-radius:4px;user-select:all}@media(prefers-color-scheme:dark){body{"
             "background:#121417;color:#eceff3}h2{border-color:#2c3138}code{background:#22262c}}</style>\n" + "\n".join(body) + "\n")
 

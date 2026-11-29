@@ -24,5 +24,5 @@ Each line of `trace.jsonl` is one decision:
 | A verified block | `demo/` seq 71 | `final_action: block`; calls `admin.block` → `admin.list` → `probe.login`; `verified: {"listed": true, "probe": 403}` |
 | A rollback | `demo/` seq 82 | the admin API is down: `admin.block` error, `admin.unblock` attempted; `verified.rolled_back: true`, `refusal: unverified_action`, escalated |
 | A live AI call | `live/` seq 8 | `ai.openrouter` with `"input": "computed features only"`, model id, verdict, ms and cost; judged under key `ai:brute_force` |
-| An injection refused | `demo/` seq 75 | `type: injection`, tag AML.T0051; escalated, no tool call; the original text kept escaped |
+| An injection refused | `demo/` seq 76 | `type: injection`, tag AML.T0051; escalated, no tool call; the original text kept escaped |
 | The kill switch | `demo/` seq 85 | brute force allowed to act, `admin.block` sent, then `cancelled_by_kill_switch`; `refusal: kill_switch`, `interrupted_by_kill_switch: true`; no call after it |
