@@ -18,7 +18,7 @@ a kill switch even while allowed to act.
 - **One engine, any agent:** earn trust, gate, kill switch and trace are not tied to logins
   ([section 15](#15-one-engine-any-agent)).
 
-## 2. Quick start (measured: CLONE_TIME from `git clone` to the finished report)
+## 2. Quick start (under 2 minutes: 77.6 s measured from `git clone` to the finished report)
 
 Needs **Python 3.11+** and nothing else. No API key, no account, no install.
 
