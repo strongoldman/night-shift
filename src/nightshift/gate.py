@@ -143,7 +143,7 @@ class Gate:
             return "never_act_type"
         if d.candidate_action == "close":
             src = addr.canonical(d.source) if d.source else None
-            if self.builder is not None and now is not None and src:
+            if self.builder is not None and now is not None and src and not addr.is_shared(src):
                 if len(self.builder.successes_from(src, now)) >= 5:
                     d.tags = sorted(set(d.tags) | {"T1110.004"})
                     return "stuffing"

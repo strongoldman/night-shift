@@ -234,9 +234,13 @@ class Builder:
             if wf is not None:
                 wf.evict(t)
                 if len(wf):
+                    wu = self.src_users.peek(src)
+                    if wu is not None:
+                        wu.evict(t)
                     out.append(self._alert("success_after_failures", e.user, wf.events() + [e],
                                            wf.items[0][0], t, {"failures": len(wf),
-                                                               "sources": wf.distinct(), "success_from": src}))
+                                                               "sources": wf.distinct(), "success_from": src,
+                                                               "source_failed_users": wu.distinct() if wu else 0}))
                     wf.items.clear(); wf.counts.clear(); wf.fired.clear()
             return out
 

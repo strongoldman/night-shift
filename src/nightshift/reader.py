@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 
 from nightshift import checks, addr, config, fileio
@@ -183,7 +184,8 @@ class Reader:
         self.fmt = None
         self.csv_header = None
         self.line_no = 0
-        self.counts = {"lines": 0, "events": 0, "other": 0, "unparsed": 0, "malformed": 0}
+        self.counts = {"lines": 0, "events": 0, "other": 0, "unparsed": 0, "malformed": 0, "duplicate": 0}
+        self._recent = OrderedDict()         # hashes of the last lines: an exact repeat is counted once (G4)
 
     def detect(self, text):
         s = text.lstrip("﻿").strip()
@@ -214,6 +216,22 @@ class Reader:
             return []
         if "\x00" in text:
             return self._bad(ref, "binary content", text)
+        out = self._parse(text, ref, flags)
+        # G4: the exact same timestamped login line again (a re-sent burst) is counted once. Only events are
+        # dropped this way; a repeated unreadable line is still flagged every time.
+        h = hash(text)
+        dup = self._recent.get(h) == text
+        self._recent[h] = text
+        self._recent.move_to_end(h)
+        if len(self._recent) > 64:
+            self._recent.popitem(last=False)
+        if dup and out and all(isinstance(r, Event) for r in out):
+            self.counts["duplicate"] += 1
+            self.counts["events"] -= len(out)
+            return []
+        return out
+
+    def _parse(self, text, ref, flags):
         if self.fmt is None:
             self.fmt = self.detect(text)
             if self.fmt == "csv":
@@ -251,6 +269,8 @@ class Reader:
             t = parse_iso_time(m.group(1), self.tz)
             program, msg = m.group(3), m.group(5)
         ev = parse_auth_message(msg, None, program, ref, flags)
+        if ev == "unparsed" and "oversize_line" in flags:
+            return self._bad(ref, "line over 8 KB: cut, and no longer readable", text[:200])
         if ev == "unparsed":
             if program.lower().startswith(AUTH_PROGRAMS) or "ssh" in program.lower():
                 self.counts["unparsed"] += 1

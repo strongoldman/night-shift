@@ -15,6 +15,8 @@ commands:
   attack brute|spray|inject|takeover|rotate   attack a running serve from a second terminal
   agent --run DIR --login URL --admin URL   process mode (a drill can kill it hard; it always recovers)
   drill restart   kill the agent hard mid-attack and restart it: 0 lost, 0 duplicates, no re-applied blocks
+  variants   every simulator variant on seeds 1-3, with its expected result
+  score [--seed N]   simulator + scorer: accuracy, false blocks, injection catch rate, per-type F1, p95
   rehearse [--times 3]   run the demo and check its 11 story beats, their order, spacing and total time
   trap --pack DIR   run the Trap Pack (every item is data), write tests/trap_pack_results.md
   hostile  the 10 hostile cases plus weak spots W1-W4 (cases 11-14), each in a temp folder
@@ -133,7 +135,17 @@ def cmd_drill(root, args):
     return d(root, args)
 
 
-COMMANDS = {"agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+def cmd_score(root, args):
+    from sim.scorer import cmd_score as c
+    return c(root, args)
+
+
+def cmd_variants(root, args):
+    from sim.scorer import cmd_variants as c
+    return c(root, args)
+
+
+COMMANDS = {"score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

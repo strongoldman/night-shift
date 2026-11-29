@@ -74,14 +74,21 @@ def _decide(alert, ttl, text_flags=True):
     nf = len(fails)
 
     # 2 success after failures
-    if a.kind == "success_after_failures" and a.counts.get("failures", 0) >= config.SAF_FAILS:
+    sprayed = a.counts.get("source_failed_users", 0) if a.kind == "success_after_failures" else 0
+    if a.kind == "success_after_failures" and (a.counts.get("failures", 0) >= config.SAF_FAILS
+                                               or sprayed >= config.SPRAY_USERS):
         n = a.counts.get("failures", 0)
         d.alert_type = d.rule = "success_after_failures"
         d.confidence = 1.0
         d.source = a.counts.get("success_from")
-        d.priority = "high" if n >= config.SAF_HIGH_FAILS else "normal"
+        d.priority = "high" if n >= config.SAF_HIGH_FAILS or sprayed >= config.SPRAY_USERS else "normal"
         d.tags = ["T1110", "T1078"]
-        d.reasons = [f"{n} failed logins for {a.key}, then a successful one from {d.source}: possible break-in"]
+        if sprayed >= config.SPRAY_USERS and n < config.SAF_FAILS:
+            d.tags = ["T1110.003", "T1078"]
+            d.reasons = [f"a success for {a.key} from {d.source}, which had just failed on {sprayed} different "
+                         f"accounts (a password spray that worked): possible break-in"]
+        else:
+            d.reasons = [f"{n} failed logins for {a.key}, then a successful one from {d.source}: possible break-in"]
         return d
 
     # 3 distributed brute force (one user from many sources, or rotation inside one /64)

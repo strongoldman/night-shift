@@ -124,6 +124,10 @@ def c6_ua_structure(ua):
     if depth:
         segments.append("".join(cur))
     out_tokens = " ".join(outside).split()
+    for i in range(len(out_tokens) - 1):
+        if out_tokens[i].lower() == "like" and out_tokens[i + 1].lower() == "gecko":
+            out_tokens = out_tokens[:i] + out_tokens[i + 2:]
+            break
     if sum(1 for t in out_tokens if _plain(t)) >= 2:
         return True
     word_runs = [out_tokens]

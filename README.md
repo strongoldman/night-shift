@@ -78,6 +78,13 @@ before a crash with no trace record yet is reported for review. `python run.py d
 process hard right as an attacker crosses the threshold, sends more traffic while nobody is on duty, restarts
 it, and checks: 0 lost, 0 duplicates, 0 blocks re-applied, the first attacker still blocked (hostile case 9).
 
+**Simulator and scorer.** `python run.py score --seed N` writes about 300 seeded situations (47 attack and
+benign variants) as auth.log and JSON-lines files with a separate answer key, runs the real pipeline over them,
+then grades. Hold-out seeds 4 and 5: accuracy 100%, 0 false blocks, 0 break-ins closed or blocked, injection
+catch rate 100%, p95 1.5 ms per alert; the soft target "AI calls <= 15% of alerts" is missed (41% of alerts
+fall in the unclear band). Details, and how those numbers were tuned, in `tests/PROOF.md`.
+`python run.py variants` checks every variant on seeds 1-3.
+
 **Review queue:** one item per source (or IPv6 /64, or user for distributed attacks) and kind, with merged
 counts; a later verified block supersedes older brute-force items. 10+ sources of the same kind within 30
 minutes that share targets or a network become **one campaign item**, listed first (300 sources x 6 failures
@@ -92,6 +99,7 @@ python run.py demo --quick     # the 15 s slice
 python run.py rehearse --times 3   # check the demo's 11 beats, spacing and time
 python run.py serve            # stay on duty; then, in a second terminal: python run.py attack brute
 python run.py drill restart    # kill the agent hard mid-attack, restart, check nothing lost or doubled
+python run.py score --seed 4   # simulator + scorer (variants: python run.py variants)
 python run.py review           # morning review of the last run (--approve N / --undo N)
 python run.py unblock IP       # remove a block, never block that address again
 python run.py test             # the unit and end-to-end tests
