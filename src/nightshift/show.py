@@ -12,6 +12,7 @@ import time
 
 from nightshift import config, fileio, http
 from nightshift.actuator import Actuator
+from nightshift.console import framed
 from nightshift.demo import new_run_dir, plain
 from nightshift.engine import Agent
 from nightshift.killswitch import KillSwitch, global_stop_path
@@ -171,7 +172,7 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
     try:
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only) · AI mode: {ai.model_id}")
         say(f"Run folder: {run_dir}")
-        say(f"Live status page: {server.url}")
+        say(framed(f"Live status page: {server.url}  (open it in a browser)"))
         if not no_browser:
             import webbrowser
             webbrowser.open(server.url)

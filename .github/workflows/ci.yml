@@ -1,0 +1,26 @@
+# Night Shift CI: the unit tests and the 15-second demo on Windows, macOS and Linux, on Python 3.11
+# (the minimum the README promises). Standard library only: nothing is installed.
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Unit and end-to-end tests
+        run: python run.py test
+      - name: The 15-second demo
+        run: python run.py demo --quick --no-browser
+      - name: Required files, secrets, document numbers
+        run: python run.py check

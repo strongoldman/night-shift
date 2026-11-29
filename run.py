@@ -2,6 +2,11 @@
 import os
 import sys
 
+if sys.version_info < (3, 11):
+    print("Night Shift needs Python 3.11 or newer; you have %d.%d. Install a newer Python from python.org."
+          % sys.version_info[:2])
+    sys.exit(1)
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 

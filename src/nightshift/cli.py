@@ -193,7 +193,39 @@ COMMANDS = {"all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, 
 
 
 def main(argv, root):
-    if not argv or argv[0] not in COMMANDS:
+    if not argv or argv[0] in ("help", "-h", "--help"):
         print(USAGE)
-        return 0 if not argv else 2
-    return COMMANDS[argv[0]](root, argv[1:])
+        return 0
+    if argv[0] not in COMMANDS:
+        print(f"Unknown command {argv[0]!r}.")
+        print(USAGE)
+        return 2
+    try:
+        return COMMANDS[argv[0]](root, argv[1:])
+    except KeyboardInterrupt:
+        print("Stopped (Ctrl+C).")
+        return 130
+    except Exception as e:  # noqa: BLE001: no stack trace ever reaches the screen (12_POLISH C)
+        return _plain_error(root, argv[0], e)
+
+
+def _plain_error(root, command, exc):
+    """One plain line on screen; the full stack trace goes to out/error-<time>.log."""
+    import traceback
+    from datetime import datetime, timezone
+    what = {PermissionError: "no permission to write there", FileNotFoundError: "a file or folder is missing",
+            OSError: "the system refused (disk full, no permission, or a port in use?)"}
+    kind = next((v for k, v in what.items() if isinstance(exc, k)), type(exc).__name__)
+    log = None
+    for folder in (os.path.join(root, "out"), os.path.join(os.path.expanduser("~"), ".nightshift")):
+        try:
+            os.makedirs(folder, exist_ok=True)
+            log = os.path.join(folder, f"error-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}.log")
+            with open(log, "w", encoding="utf-8") as fh:
+                fh.write(traceback.format_exc())
+            break
+        except OSError:
+            log = None
+    print(f"run.py {command} failed: {kind}: {exc}")
+    print(f"Full details: {log}" if log else "Full details could not be written (no writable folder).")
+    return 1

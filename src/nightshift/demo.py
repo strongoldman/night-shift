@@ -12,6 +12,7 @@ from nightshift import config
 from nightshift.actuator import Actuator
 from nightshift.engine import Agent
 from nightshift.trust import Oracle, Trust
+from nightshift.console import framed
 from nightshift.killswitch import global_stop_path
 
 
@@ -87,7 +88,7 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
     try:
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only)")
         say(f"Run folder: {run_dir}")
-        say(f"Live status page: {server.url}")
+        say(framed(f"Live status page: {server.url}  (open it in a browser)"))
         if agent.authority.recommend_only:
             say("Config unsafe, so recommend-only: " + "; ".join(agent.authority.unsafe))
         else:

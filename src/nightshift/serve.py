@@ -15,6 +15,7 @@ from nightshift import config, fileio, http
 from nightshift.actuator import Actuator
 from nightshift.demo import plain
 from nightshift.engine import Agent
+from nightshift.console import framed
 from nightshift.killswitch import global_stop_path
 from nightshift.trust import Oracle, Trust
 
@@ -68,7 +69,7 @@ def run_serve(root, say=print, stop_event=None, login_port=None, admin_port=None
         agent.start(0.1)          # raises LockedError if another serve runs on this folder
         writer.start()
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only)")
-        say(f"Live status page: {server.url}")
+        say(framed(f"Live status page: {server.url}  (open it in a browser)"))
         if os.path.exists(global_stop_path(root)):
             say("The kill switch is on (state/STOP): Night Shift only records what it would do. "
                 "A human clears it with: python run.py resume")
