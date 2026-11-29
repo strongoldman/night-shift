@@ -1,0 +1,19 @@
+{
+ "label": "template",
+ "suggestions": [
+  {
+   "kind": "watch_list",
+   "target": "203.0.113.0/24",
+   "why": "repeated or distributed attacks came from this range",
+   "n": 1,
+   "resolved": "203.0.113.0/24"
+  },
+  {
+   "kind": "raise_user_priority",
+   "target": "u1",
+   "why": "a login for this user succeeded after failures",
+   "n": 2,
+   "resolved": "a.okafor"
+  }
+ ]
+}
