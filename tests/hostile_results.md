@@ -1,6 +1,6 @@
 # Hostile cases (`python run.py hostile`)
 
-- Run: 2026-11-29 12:42 UTC
+- Run: 2026-11-29 12:48 UTC
 
 | # | Case | Result | Evidence |
 |---|---|---|---|
@@ -17,4 +17,4 @@
 | 11 | W1: short instructions in a user agent flagged; false positives ≤ 2% | PASS | WS-01 missed none; WS-02 false positives 1/109 |
 | 12 | W2: decoys burn the budget → real attacker still blocked (reserve), then throttled | PASS | real attacker blocked: True; 3rd real attacker throttled (429): True; budget alarm: True; protected/shared actions: 0 |
 | 13 | W3: mixed alert split per source → attacker blocked, VPN users not | PASS | blocked ['203.0.113.60']; linked to 1 parent |
-| 14 | W4: 300 sources × 6 failures → ≤ 3 queue items (campaign) | PENDING | campaign grouping (W4) is built at step 15 |
+| 14 | W4: 300 sources × 6 failures → ≤ 3 queue items (campaign) | PASS | WS-06: 3 queue item(s); first: 1 campaign: 300 sources, 1,800 failed logins, targets admin/root, 02:00–02:26 (brute force) |

@@ -89,10 +89,18 @@ class StatusWriter:
                        for ip, b in sorted(self.blocks.items())],
             "last_decisions": [plain_decision(r) for r in decs[-10:]][::-1],
             "tool_calls": [plain_call(c) for c in calls][::-1],
-            "queue": {"waiting_for_review": esc_count, "blocked": sum(1 for r in decs if r.get("final_action") == "block")},
+            "queue": self._queue(decs, esc_count),
             "cost": "$0.00 (mock mode)",
             "ai": {"mode": "template (no AI calls in this run)"},
         }
+
+    @staticmethod
+    def _queue(decs, esc_count):
+        from nightshift import queue
+        items, sup = queue.build(decs)
+        return {"waiting_for_review": len(items), "escalations": esc_count, "superseded": len(sup),
+                "summary": queue.summary_line(items), "top": [i.headline() for i in items[:5]],
+                "blocked": sum(1 for r in decs if r.get("final_action") == "block")}
 
     def write_once(self):
         try:

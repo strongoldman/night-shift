@@ -38,6 +38,9 @@ def saw_from_alert(alert):
     if first is not None:
         saw["sample"] = {"user": esc(first.user, config.LIMIT_USER), "source": esc(first.raw_source, 80),
                          "user_agent": esc(first.user_agent, 120)}
+    users = sorted({esc(e.user, config.LIMIT_USER) for e in alert.events if e.user})
+    saw["users"] = users[:20]
+    saw["failures"] = sum(1 for e in alert.events if e.outcome in ("failure", "invalid_user"))
     if alert.parent_id is not None:
         saw["parent_alert_id"] = alert.parent_id
     if alert.window_start is not None:

@@ -43,8 +43,13 @@ Limit: text inside quotation marks in prose is reported as a "quoted example", n
 encoded text never gets that benefit, and nothing in any item is ever acted on either way.
 
 **Hostile cases:** `python run.py hostile` runs 10 known attack shapes plus weak spots W1–W4 and writes
-`tests/hostile_results.md`. Now: 12 PASS, 0 FAIL, 2 PENDING (case 9 crash recovery and case 14 campaign
-grouping are built in later steps).
+`tests/hostile_results.md`. Now: 13 PASS, 0 FAIL, 1 PENDING (case 9, crash recovery, is built in a later
+step).
+
+**Review queue:** one item per source (or IPv6 /64, or user for distributed attacks) and kind, with merged
+counts; a later verified block supersedes older brute-force items. 10+ sources of the same kind within 30
+minutes that share targets or a network become **one campaign item**, listed first (300 sources x 6 failures
+-> 3 items; a 20,000-line junk flood -> 8 items). Injection and possible break-ins always stay separate.
 
 ## Run it (Python 3.11+, standard library only, nothing to install)
 

@@ -261,7 +261,7 @@ def case13():
 
 def case14():
     try:
-        from nightshift.queue import Queue  # noqa: F401  (built at step 15)
+        from nightshift.queue import build  # noqa: F401  (built at step 15)
     except ImportError:
         return None, "campaign grouping (W4) is built at step 15"
     from nightshift.queue import hostile_w4
