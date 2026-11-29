@@ -217,7 +217,7 @@ morning reviews. A human never grants trust during a run; injection and break-in
 `escalate` or the rule's own candidate; anything else is refused and escalated. Its decisions are judged under
 their own `ai:` trust keys.
 
-**Live mode:** copy `.env.example` to `.env`, set `NIGHTSHIFT_AI=live` and your `OPENROUTER_API_KEY`. Model
+**Live mode:** copy `.env.example` to `.env`, set your `OPENROUTER_API_KEY`, then run `python run.py demo --live` (or set `NIGHTSHIFT_AI=live` for every command). Model
 `anthropic/claude-haiku-5.5` through OpenRouter, 10 s timeout, budget 50 calls per run (20 per hour, 2 kept for
 the analyst). `python run.py ai-check` makes one real call to test your key.
 

@@ -203,3 +203,19 @@ class AITests(unittest.TestCase):
             agent.worker.drain(10)
             agent.stop()
             self.assertTrue(any(r["ai"].get("used") for r in agent.decisions))
+
+
+class DemoLiveFlagTest(unittest.TestCase):
+    def test_demo_live_flag(self):
+        from unittest import mock
+        from nightshift.cli import demo_ai_mode
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("OPENROUTER_API_KEY", None)
+            said = []
+            self.assertIsNone(demo_ai_mode(root, [], said.append))
+            self.assertEqual(demo_ai_mode(root, ["--live"], said.append), "mock")     # no key: mock, says why
+            self.assertIn("mock AI", said[-1])
+            self.assertIsNone(demo_ai_mode(root, ["--live", "--quick"], said.append))
+            os.environ["OPENROUTER_API_KEY"] = "test-" + "x" * 12                      # fake, made at run time
+            self.assertEqual(demo_ai_mode(root, ["--live"], said.append), "live")
+            self.assertFalse(any("test-" in s for s in said))                         # the key is never said

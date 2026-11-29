@@ -8,6 +8,7 @@ USAGE = """usage: python run.py <command>   (python3 on macOS / Linux)
 
 Try it
   demo [--seed N] [--no-browser]     the full ~75 s story: earns trust, blocks, proves it, kill switch
+  demo --live                        the same story with the real AI (needs your key in .env; else mock)
   demo --quick                       the 15 s slice: one attacker blocked unattended and verified
   rehearse [--times 3]               check the demo's 11 beats, their order, spacing and total time
     example: python run.py demo
@@ -96,9 +97,23 @@ def _seed(args):
     return 7
 
 
+def demo_ai_mode(root, args, say=print):
+    """`demo --live` picks the real AI for this run only. No key: say why and stay in mock (never asks, never waits)."""
+    if "--live" not in args:
+        return None
+    if "--quick" in args:
+        say("--live: the quick demo makes no AI calls; running it as usual")
+        return None
+    from nightshift.ai import load_key
+    if not load_key(root):
+        say("--live: no OPENROUTER_API_KEY in .env (see .env.example), so this run uses the mock AI")
+        return "mock"
+    return "live"
+
+
 def cmd_demo(root, args):
     if "--seed" in args and _seed(args) == 7 and args[args.index("--seed") + 1:args.index("--seed") + 2] != ["7"]:
-        print("usage: python run.py demo [--seed N] [--quick] [--no-browser]   (N is a whole number, e.g. 7)")
+        print("usage: python run.py demo [--seed N] [--quick] [--live] [--no-browser]   (N is a whole number, e.g. 7)")
         return 2
     if "--quick" in args:
         from nightshift.demo import run_quick
@@ -111,9 +126,10 @@ def cmd_demo(root, args):
         return 0 if s and s["blocks"] else 1
     from nightshift.console import StoryPrinter
     from nightshift.show import run_full, check_run
+    mode = demo_ai_mode(root, args)
     say = StoryPrinter()
     try:
-        r = run_full(root, seed=_seed(args), no_browser="--no-browser" in args, say=say)
+        r = run_full(root, seed=_seed(args), no_browser="--no-browser" in args, say=say, ai_mode=mode)
     finally:
         say.flush()
     return 0 if r and not check_run(r) else 1
