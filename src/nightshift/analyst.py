@@ -190,7 +190,7 @@ def template(fx, halted_line=None):
     tot = fx["totals"]
     first = items[0] if items else None
     b = [halted_line] if halted_line else []
-    b.append(f"While you were away, Night Shift made {tot['decisions']} decisions: {tot['verified_blocks']} "
+    b.append(f"While you were away, Night Shift had made {tot['decisions']} decisions by the time of this briefing: {tot['verified_blocks']} "
              f"verified block(s), {tot['open_items']} item(s) waiting for you, {tot['possible_break_ins']} "
              f"possible break-in(s).")
     if first is not None:

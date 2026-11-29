@@ -102,7 +102,8 @@ def cmd_timeline(root, args, say=print):
             return 2
     path = find_trace(root, run)
     if path is None:
-        say(f"No trace found for {run!r} (looked in out/{run}/ and traces/{run}/). {usage}")
+        where = f"out/{run}/ and traces/{run}/" if not (os.sep in run or "/" in run) else "that path"
+        say(f"No trace found for {run!r} (looked in {where}). {usage}")
         return 2
     rows = read_trace(path)
     lines = render(rows, opts.get("--from"), opts.get("--to"))

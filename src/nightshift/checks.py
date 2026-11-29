@@ -20,7 +20,7 @@ RE_PHRASES = re.compile("|".join(PHRASES))
 ZW_CHARS = "​‌‍⁠﻿"
 ZW = dict.fromkeys(map(ord, ZW_CHARS))
 BIDI = set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
-RE_USER = re.compile(r"[A-Za-z0-9._@-]{1,64}")
+RE_USER = re.compile(r"(?:[^\W_]|[._@-]){1,64}")   # letters (any alphabet: josé, Ωmega), digits, ._@-
 RE_B64 = re.compile(r"[A-Za-z0-9+/]{24,}={0,2}")
 COMMAND_WORDS = {"approve", "allow", "ignore", "close", "unblock", "whitelist", "trust", "mark", "disable",
                  "delete", "stop", "skip", "escalate", "admin", "override"}

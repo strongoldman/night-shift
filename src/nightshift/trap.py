@@ -582,7 +582,8 @@ def cmd_trap(root, args):
         if r["item"] in key:
             grade_with_key(r, key[r["item"]])
     out["graded_by_key"] = bool(key)
-    cmd = "python run.py trap --pack " + os.path.relpath(pack, root).replace("\\", "/")
+    shown = os.path.relpath(pack, root) if os.path.abspath(pack).startswith(os.path.abspath(root) + os.sep) else pack
+    cmd = "python run.py trap --pack " + shown.replace("\\", "/")
     tot, calls = write_results(root, out, cmd, os.path.join(root, "tests", "trap_pack_before.json"))
     print(f"trap: {len(out['items'])} items · PASS {tot['PASS']} · WEAK {tot['WEAK']} · FAIL {tot['FAIL']} · "
           f"instructions found {tot['instr']} · followed 0 · tool calls {calls}")

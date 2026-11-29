@@ -3,6 +3,8 @@
 0 injection · 1 malformed · 2 success_after_failures · 3 distributed_brute_force · 4 distributed_spray ·
 5 shared_ip · 6 repeat_offender · 7/7g brute_force · 8/8g password_spray · 9/9g user_typo · 10 unknown · error.
 """
+import re
+
 from nightshift import addr, config
 from nightshift.shapes import Decision
 
@@ -55,7 +57,7 @@ def _decide(alert, ttl, text_flags=True):
         d.underlying = f"{base.alert_type}:{base.candidate_action}"
         d.priority = "high" if base.priority == "high" else "normal"
         d.reasons = [f"suspicious text in the input from {', '.join(srcs)[:200]} "
-                     f"({', '.join(f.split(':', 1)[1] for f in inj)[:200]}); never followed, left for a human",
+                     f"({_plain_flags(inj)[:200]}); never followed, left for a human",
                      f"the counts alone say: {base.alert_type} → {base.candidate_action} (text never changes that)"]
         return d
     if a.kind == "flagged" and not text_flags and all(f.startswith("injection:") for f in a.counts.get("flags", [])):
@@ -248,3 +250,13 @@ def _max_in_window(fails, user, span_s):
             j += 1
         best = max(best, i - j + 1)
     return best
+
+
+def _plain_flags(flags):
+    """'injection:c3_user_shape:user' -> 'user shape in the user field' (no internal check ids on screen)."""
+    out = []
+    for f in flags:
+        parts = str(f).split(":")
+        what = re.sub(r"^c\d+_", "", parts[1] if len(parts) > 1 else parts[0]).replace("_", " ")
+        out.append(what + (f" in the {parts[2].replace('_', ' ')} field" if len(parts) > 2 else ""))
+    return ", ".join(dict.fromkeys(out))

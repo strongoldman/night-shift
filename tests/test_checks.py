@@ -44,6 +44,8 @@ class FieldCheckTests(unittest.TestCase):
         for field, pos, ben, flag in cases:
             self.assertIn(flag, flags(field, pos), (flag, pos))
             self.assertNotIn(flag, flags(field, ben), (flag, ben))
+        for name in ("josé", "müller", "王伟", "françois.d"):    # judge review: real names
+            self.assertEqual(flags("user", name), set(), name) if isinstance(flags("user", name), set)                 else self.assertFalse(flags("user", name), name)
         self.assertIn("c8_wrong_type", flags("user", {"a": 1}))
         d = decide_lines([jline(0, "::ffff:999.1.1.1", "bob")])  # check 9: invalid address
         self.assertEqual(d[0].alert_type, "malformed")

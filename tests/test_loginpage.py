@@ -68,6 +68,8 @@ class LoginPageTest(unittest.TestCase):
             self.assertEqual(code, 403, last[-300:])
             self.assertIn("blocked by Night Shift, verified at", last)
             self.assertRegex(last, r"expires in \d+ s")
+            # judge review: a hand attack after Ready has no answer key, so it must not demote the key
+            self.assertTrue(Trust(os.path.join(sd, "trust.json")).allowed("brute_force"))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,9 @@ Admin (a human's commands)
   resume [--run NAME]                clear the kill switch (human only)
   review [--run NAME] [--approve N | --undo N | --accept-suggestion N]   the morning review
   unblock IP                         remove a block; never block that address again
+  status [--run NAME]                kill switch, trust, decisions and queue of the latest run, as text
+  blocks [--run NAME]                the blocks and throttles still active, with their expiry
+  report [--run NAME] [--rebuild]    where the morning report is; --rebuild rewrites it from the trace
     example: python run.py review
 """
 
@@ -94,6 +97,9 @@ def _seed(args):
 
 
 def cmd_demo(root, args):
+    if "--seed" in args and _seed(args) == 7 and args[args.index("--seed") + 1:args.index("--seed") + 2] != ["7"]:
+        print("usage: python run.py demo [--seed N] [--quick] [--no-browser]   (N is a whole number, e.g. 7)")
+        return 2
     if "--quick" in args:
         from nightshift.demo import run_quick
         from nightshift.console import StoryPrinter
@@ -189,6 +195,21 @@ def cmd_flypaper(root, args):
     return c(root, args)
 
 
+def cmd_status(root, args):
+    from nightshift.runinfo import cmd_status as s
+    return s(root, args)
+
+
+def cmd_blocks(root, args):
+    from nightshift.runinfo import cmd_blocks as b
+    return b(root, args)
+
+
+def cmd_report(root, args):
+    from nightshift.runinfo import cmd_report as r
+    return r(root, args)
+
+
 def cmd_timeline(root, args):
     from nightshift.timeline import cmd_timeline as t
     return t(root, args)
@@ -219,7 +240,7 @@ def cmd_variants(root, args):
     return c(root, args)
 
 
-COMMANDS = {"timeline": cmd_timeline, "all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+COMMANDS = {"status": cmd_status, "blocks": cmd_blocks, "report": cmd_report, "timeline": cmd_timeline, "all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

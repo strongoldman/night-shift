@@ -265,6 +265,13 @@ MIT; this data stays CC BY 4.0.
 - On real logs Night Shift only recommends. It acts only on its own sandbox service.
 - Real sshd logs write `Invalid user X` and `Failed password for invalid user X` for one attempt, so one guess
   can count 2–3 times (fine for recommend-only).
+- When an address's events also carry suspicious text, the whole alert becomes one `injection` item for a
+  human: it is never blocked automatically, and a success after its failures shows inside that item, not as a
+  separate "possible break-in" (found by the step 25 review; safe, but less specific).
+- After the warm-up, `serve` has no answer key for your own attacks, so they are not graded: trust earned in the
+  warm-up stays as it is while you attack (a human's `review --undo` still demotes).
+- `trap` and `hostile` rewrite their committed results files (`tests/trap_pack_results.md`,
+  `tests/hostile_results.md`) on purpose: those files are the latest real run.
 - 41–49% of alerts are unclear cases, so a live run's AI budget covers only part of them; the rest are escalated.
 - The "tricked AI can't get past the gate" defence is proven by `python run.py drill ai_gullible`
   and the tests (`test_ai.obeys_injection_never_closes_or_blocks_injected`), not shown in the video.
@@ -287,7 +294,7 @@ them imports a login module or contains a login word (password, sshd, HTTP, user
 `watch`, `replay-real`, `flypaper` (rebuilds `data/real/` from downloaded Flypaper files). Proof: `test`, `all`
 (test, variants, drills, score, check and one rehearse in under 8 minutes), `prove`, `score`, `variants`,
 `soak`, `check` (required files, no secrets, document numbers match the results files, no unused code),
-`ai-check`, `timeline` (the audit trail of a run, step by step). Admin: `stop`, `resume`, `review`, `unblock`.
+`ai-check`, `timeline` (the audit trail of a run, step by step). Admin: `stop`, `resume`, `review`, `unblock`, `status`, `blocks` and `report` (`--rebuild` rewrites a run's report from its trace).
 
 ## Repo map
 

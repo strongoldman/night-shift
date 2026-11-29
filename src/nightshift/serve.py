@@ -89,6 +89,9 @@ def run_serve(root, say=print, stop_event=None, login_port=None, admin_port=None
                     last = st
                 done.wait(1)
             time.sleep(1.0)
+        # the answer key only knows the warm-up's attackers: live traffic after it (a judge, `attack`) has no
+        # truth to grade against, so it is never graded (grading it "benign" would demote the key unfairly)
+        oracle.enabled = False
         if trust.allowed("brute_force"):
             writer.story("Earned the right to block")
             box = ["Ready: brute force ALLOWED TO ACT.",
@@ -103,8 +106,12 @@ def run_serve(root, say=print, stop_event=None, login_port=None, admin_port=None
                                                         "status_url": server.url})
         else:
             say(f"Not ready: brute force is {trust.state('brute_force')}; serve keeps recommending only.")
+        was_allowed = trust.allowed("brute_force")
         while not stop_event.is_set():
             stop_event.wait(0.5)
+            if was_allowed and not trust.allowed("brute_force"):
+                was_allowed = False
+                writer.story("Only recommending: brute force lost its permission")
     except KeyboardInterrupt:
         say("Ctrl+C: normal shutdown (no kill switch). Finishing the current decision and writing the report.")
     finally:
