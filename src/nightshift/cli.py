@@ -16,6 +16,10 @@ commands:
   agent --run DIR --login URL --admin URL   process mode (a drill can kill it hard; it always recovers)
   drill NAME|all   break one thing on purpose and prove the agent stays safe (restart, kill_switch, dead_man,
                    admin_outage, noise_flood, burst, ai_down, ...); `drill all` runs every drill
+  analyze --log FILE   read a real sshd/JSON/CSV log, recommend-only: report + blocklist.txt + export/
+  watch --log FILE [--seconds N]   the same, live, tailing the file (Ctrl+C stops)
+  flypaper   convert the downloaded Flypaper files in data/raw/ into data/real/ (passwords dropped, addresses replaced)
+  replay-real [--live]   replay the real honeypot sample, recommend-only; writes data/real/REPORT_CARD.md
   soak --minutes N   steady traffic for N minutes (max 8): memory flat, heartbeat fresh, no errors
   variants   every simulator variant on seeds 1-3, with its expected result
   score [--seed N]   simulator + scorer: accuracy, false blocks, injection catch rate, per-type F1, p95
@@ -137,6 +141,26 @@ def cmd_drill(root, args):
     return d(root, args)
 
 
+def cmd_analyze(root, args):
+    from nightshift.reallog import cmd_analyze as a
+    return a(root, args)
+
+
+def cmd_watch(root, args):
+    from nightshift.reallog import cmd_watch as w
+    return w(root, args)
+
+
+def cmd_replay_real(root, args):
+    from sim.flypaper import cmd_replay_real as r
+    return r(root, args)
+
+
+def cmd_flypaper(root, args):
+    from sim.flypaper import cmd_convert as c
+    return c(root, args)
+
+
 def cmd_soak(root, args):
     from nightshift.drills import cmd_soak as s
     return s(root, args)
@@ -152,7 +176,7 @@ def cmd_variants(root, args):
     return c(root, args)
 
 
-COMMANDS = {"soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+COMMANDS = {"replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

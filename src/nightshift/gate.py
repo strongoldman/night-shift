@@ -148,6 +148,9 @@ class Gate:
         self.active = {}                 # target -> event-time expiry of our block/throttle on it
         self.alarm_at = None
         self.alarms = []
+        # replay-real (honeypot data): a success is the honeypot accepting an attacker, never a real user, so it
+        # never counts as "other users logged in here" for the collateral or stuffing guards
+        self.honeypot = False
         self.counts = {"decisions": 0, "acted": 0, "escalated": 0, "closed": 0, "refused": {}}
 
     # ---------- policy
@@ -160,7 +163,7 @@ class Gate:
             return "never_act_type"
         if d.candidate_action == "close":
             src = addr.canonical(d.source) if d.source else None
-            if self.builder is not None and now is not None and src and not addr.is_shared(src):
+            if self.builder is not None and now is not None and src and not addr.is_shared(src) and not self.honeypot:
                 if len(self.builder.successes_from(src, now)) >= 5:
                     d.tags = sorted(set(d.tags) | {"T1110.004"})
                     return "stuffing"
@@ -177,7 +180,7 @@ class Gate:
             return "shared"
         if target in self.never_block:
             return "never_block"
-        if self.builder is not None and now is not None:
+        if self.builder is not None and now is not None and not self.honeypot:
             users = self.builder.successes_from(target, now)
             if len(users) >= 5:
                 d.tags = sorted(set(d.tags) | {"T1110.004"})

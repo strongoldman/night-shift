@@ -1,0 +1,37 @@
+{
+ "mode": "live (anthropic/claude-haiku-5.5)",
+ "run": "2026-11-29 15:13 UTC",
+ "seconds": 438.7,
+ "span": [
+  "2026-11-20 00:00",
+  "2026-11-21 23:59"
+ ],
+ "events": 16305,
+ "attackers": 337,
+ "guesses": 8736,
+ "accounts": 719,
+ "honeypot_accepted": 7569,
+ "alerts": 2520,
+ "gray": 1236,
+ "would_block": 23,
+ "median_s_to_would_block": 1221,
+ "executed": 0,
+ "on_protected_or_shared": 0,
+ "would_be_break_ins": 373,
+ "break_ins_escalated": 373,
+ "break_in_examples": [
+  "203.0.113.3",
+  "203.0.113.3",
+  "203.0.113.3",
+  "203.0.113.3",
+  "203.0.113.3"
+ ],
+ "hostile_flagged": 8,
+ "reader_malformed": 0,
+ "fail2ban_bans": 26,
+ "fail2ban_median_s": 276,
+ "ai_calls": 200,
+ "ai_agreed": 124,
+ "ai_errors": 1100,
+ "ai_cost": 0.020894
+}
