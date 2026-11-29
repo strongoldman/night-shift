@@ -15,6 +15,10 @@ a kill switch even while allowed to act.
 
 - **AI where judgement is needed, code where safety is needed:** the AI writes the morning briefing and looks at
   unclear cases; code decides what may happen ([where the AI is](#where-the-ai-is-and-why-its-optional)).
+- **The AI is real, and you can read it:** in [`traces/live/`](traces/live/) Claude Haiku (through OpenRouter)
+  reviewed 16 unclear cases live and wrote the morning briefing and to-do list
+  ([its report](traces/live/report.md)); every call is in its `trace.jsonl`, with cost. A fresh clone runs the same
+  demo in **mock mode** (no key, nothing leaves your machine); add your own key to see it live.
 - **One engine, any agent:** earn trust, gate, kill switch and trace are not tied to logins
   ([one engine](#one-engine-any-agent)).
 

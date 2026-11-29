@@ -117,7 +117,7 @@ class StatusWriter:
         return {
             "cost": f"AI calls: {len(made)} · ${cost:.4f}" if live else f"AI calls: {len(made)} · $0.00 (mock mode)",
             "ai": {"mode": f"live: {getattr(a, 'model_id', '?')}" if live else
-                   "template / mock (no key: no AI call leaves this machine)",
+                   "AI: mock (no key: no AI call leaves this machine). Real live run: traces/live/report.md",
                    "cases": cases[-6:][::-1], "cases_total": len(cases),
                    "trust": [{"key": k, "label": "AI: " + k[3:].replace("_", " "), "state": self.perms.state(k)}
                              for k in keys],
@@ -244,6 +244,8 @@ def _tiles(status, halted, e):
     q = status.get("queue", {})
     perm = ("HALTED", "bad") if halted else (("ALLOWED TO ACT", "ok") if first == "on" else ("recommending", "rec"))
     cost = str(status.get("cost", "")).replace("AI calls: ", "").split(" (")[0]
+    if "mock mode" in str(status.get("cost", "")):
+        cost = "mock · free"                       # no key: the AI is the built-in mock, not "no AI"
     tiles = [("Permission to act", *perm),
              ("Verified blocks", q.get("blocked", 0), "ok" if q.get("blocked") else ""),
              ("Waiting for your review", q.get("waiting_for_review", 0), "rec" if q.get("waiting_for_review") else ""),

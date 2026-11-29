@@ -172,6 +172,9 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
     threads = []
     try:
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only) · AI mode: {ai.model_id}")
+        if mode != "live":
+            say("AI: mock (no key, nothing leaves this machine). A real live run with Claude Haiku: "
+                "traces/live/report.md · to run live, put your own key in .env (see .env.example)")
         say(f"Run folder: {run_dir}")
         say(framed(f"Live status page: {server.url}  (open it in a browser)"))
         if not no_browser:
