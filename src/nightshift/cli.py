@@ -7,6 +7,8 @@ USAGE = """usage: python run.py <command>   (python3 on macOS / Linux)
 
 commands:
   test     run the unit tests
+  all      quick everything (under 8 min): test, variants, drills, score seeds 4+5, check, one rehearse
+  prove    all + hostile + Trap Pack + timings → tests/PROOF.md (longer: run it in the background)
   check    required files present, no secrets in tracked or staged files
   stop     kill switch: write state/STOP (every run halts its actions)
   demo [--seed N] [--no-browser]   the full ~75 s story: earn trust, block, prove it, kill switch (no keyboard)
@@ -161,6 +163,16 @@ def cmd_flypaper(root, args):
     return c(root, args)
 
 
+def cmd_all(root, args):
+    from nightshift.prove import cmd_all as a
+    return a(root, args)
+
+
+def cmd_prove(root, args):
+    from nightshift.prove import cmd_prove as p
+    return p(root, args)
+
+
 def cmd_soak(root, args):
     from nightshift.drills import cmd_soak as s
     return s(root, args)
@@ -176,7 +188,7 @@ def cmd_variants(root, args):
     return c(root, args)
 
 
-COMMANDS = {"replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+COMMANDS = {"all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

@@ -78,6 +78,10 @@ before a crash with no trace record yet is reported for review. `python run.py d
 process hard right as an attacker crosses the threshold, sends more traffic while nobody is on duty, restarts
 it, and checks: 0 lost, 0 duplicates, 0 blocks re-applied, the first attacker still blocked (hostile case 9).
 
+**Proof.** `python run.py prove` re-creates every claim and writes the table in `tests/PROOF.md`. Last run: 9/9
+parts, 23/23 claims, 362 s. `python run.py all` is the quick version: 7/7 parts in 335 s. One real demo
+run's trace and report are committed in `traces/demo/`.
+
 **Real logs (recommend-only, always).** `python run.py analyze --log /var/log/auth.log` runs the full
 pipeline over your own sshd (or JSON / CSV) log, read-only. It writes the morning report, `blocklist.txt`,
 and ready-made files in `export/` for fail2ban (a jail and filter), ufw (`deny from` lines with the expiry as a
@@ -133,6 +137,8 @@ python run.py score --seed 4   # simulator + scorer (variants: python run.py var
 python run.py review           # morning review of the last run (--approve N / --undo N)
 python run.py unblock IP       # remove a block, never block that address again
 python run.py test             # the unit and end-to-end tests
+python run.py all              # quick everything, under 8 min (test, variants, drills, score, check, rehearse)
+python run.py prove            # all + hostile + Trap Pack + timings → tests/PROOF.md (about 6 min)
 python run.py trap --pack DIR  # the Trap Pack: every item is data, results in tests/trap_pack_results.md
 python run.py hostile          # hostile cases 1-10 and weak spots W1-W4
 python run.py ai-check         # optional: one real OpenRouter call (needs your own key in .env)
