@@ -1,7 +1,10 @@
-"""`run.py check`: required files exist, no key-like strings in tracked or staged files, .env never tracked (D24)."""
+"""`run.py check`: required files exist, no key-like strings in tracked or staged files, .env never tracked (D24),
+plus the polish checks (`polish.py`): document numbers backed by results files, no unused code, .agentware.toml parses."""
 import os
 import re
 import subprocess
+
+from nightshift import polish
 
 REQUIRED = [
     "README.md", "AGENT.md", "SAFETY.md", ".env.example", "LICENSE", ".agentware.toml",
@@ -78,10 +81,11 @@ def run_check(root):
             if hits:
                 problems.append(f"key-like string ({', '.join(sorted(set(hits)))}) in {p}")
                 break
+    problems += polish.all_problems(root)
     if problems:
         for pr in problems:
             print(f"FAIL  {pr}")
         print(f"check: FAILED ({len(problems)} problem(s))")
         return 1
-    print(f"check: OK ({len(REQUIRED)} required paths present, {len(paths)} files scanned, no secrets)")
+    print(f"check: OK ({len(REQUIRED)} required paths present, {len(paths)} files scanned, no secrets, document numbers match the results files, no unused code, .agentware.toml parses)")
     return 0

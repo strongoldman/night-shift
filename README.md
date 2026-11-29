@@ -11,7 +11,7 @@ undone, and stops instantly on a kill switch.
 In 75 seconds, with nobody touching the keyboard: it earns permission, acts, proves every action, and stops on
 a kill switch even while allowed to act.
 
-![The status page at the kill-switch moment: brute force ALLOWED TO ACT, a verified block, and the red HALTED banner](docs/status.png)
+![The status page at the kill-switch moment: ALLOWED TO ACT, verified blocks, and the red HALTED banner](docs/status.png)
 
 - **AI where judgement is needed, code where safety is needed:** the AI writes the morning briefing and looks at
   unclear cases; code decides what may happen ([section 11](#11-where-the-ai-is-and-why-its-optional)).

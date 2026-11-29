@@ -38,3 +38,39 @@ class SecretScanTest(unittest.TestCase):
             finally:
                 sys.stdout = old
                 devnull.close()
+
+
+class PolishChecksTest(unittest.TestCase):
+    """12_POLISH G/H/I: the three polish tools inside `check`."""
+
+    def _repo(self, d, readme, proof, code="import os\n\nprint(os.sep)\n", toml='name = "x"\n'):
+        for rel, text in {"README.md": readme, "tests/PROOF.md": proof, "src/nightshift/m.py": code,
+                          ".agentware.toml": toml}.items():
+            os.makedirs(os.path.dirname(os.path.join(d, rel)) or d, exist_ok=True)
+            with open(os.path.join(d, rel), "w", encoding="utf-8") as fh:
+                fh.write(text)
+
+    def test_readme_number_missing_from_proof_is_reported(self):
+        from nightshift import polish
+        with tempfile.TemporaryDirectory() as d:
+            self._repo(d, "latency 0.027 s, accuracy 100.0%\n", "| latency | 0.027 s | 100.0% |\n")
+            self.assertEqual(polish.number_problems(d), [])
+            self._repo(d, "latency 0.021 s\n", "| latency | 0.027 s |\n")
+            self.assertEqual(len(polish.number_problems(d)), 1)
+
+    def test_unused_import_and_unused_private_function_are_reported(self):
+        from nightshift import polish
+        with tempfile.TemporaryDirectory() as d:
+            self._repo(d, "", "", code="import os\nimport json\n\n\ndef _never():\n    return os.sep\n")
+            found = " ".join(polish.code_problems(d))
+            self.assertIn("unused import json", found)
+            self.assertIn("_never is never used", found)
+            self.assertNotIn("import os", found)
+
+    def test_agentware_toml_parses_with_tomllib(self):
+        from nightshift import polish
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.assertEqual(polish.toml_problems(root), [])
+        with tempfile.TemporaryDirectory() as d:
+            self._repo(d, "", "", toml='name = "unterminated\n')
+            self.assertTrue(polish.toml_problems(d))

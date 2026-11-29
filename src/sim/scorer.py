@@ -8,7 +8,6 @@ correct-by-policy and reported separately.
 """
 import bisect
 import io
-import json
 import os
 import tempfile
 import time

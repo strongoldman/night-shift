@@ -11,7 +11,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 
-from nightshift import checks, config, rules
+from nightshift import checks, rules
 from nightshift.builder import Builder
 from nightshift.chain import Authority
 from nightshift.gate import Gate, StaticPermissions

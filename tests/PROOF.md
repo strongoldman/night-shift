@@ -113,3 +113,14 @@ How to read it, honestly:
 <!-- soak -->
 | Soak: flat memory, agent alive | `python run.py soak --minutes 8` | PASS: second-half growth +0.66 MB over 8 min (8.0 h of night) (2026-11-29 14:31 UTC) |
 <!-- /soak -->
+
+## Measured outside `prove` (2026-11-29, step 23)
+
+| Claim | How it was measured | Result |
+|---|---|---|
+| Fresh clone to the finished report | `git clone https://github.com/strongoldman/night-shift` in a new temp folder, then `python run.py demo --no-browser`, timed end to end | 77.6 s |
+| Kill-switch latency shown on the demo's HALTED banner, other runs | two more `python run.py demo` runs (the clean-clone run and the `docs/status.png` run) | 0.03 s and 0.09 s |
+| Live demo AI cost | sum of every `ai.*` call's `cost` in `traces/live/trace.jsonl` | 19 calls, $0.0043 |
+| One live call (example in the README) | `traces/live/trace.jsonl`, seq 10 | 4404 ms, $0.0001633 |
+| Unclear (gray) share on real data | `data/real/REPORT_CARD.md`: 1,236 of 2,520 alerts | 49% |
+
