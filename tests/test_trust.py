@@ -170,6 +170,15 @@ class AUT11Test(unittest.TestCase):
             return sorted((a or "", w) for a, w in s["would_do"])
         self.assertEqual(key(outs[0]), key(outs[1]))
 
+    def test_aut11_different_seed_still_promotes(self):
+        from nightshift.demo import run_quick
+        with tempfile.TemporaryDirectory() as d:
+            rd = os.path.join(d, "out", "r")
+            os.makedirs(rd)
+            s = run_quick(d, run_dir=rd, login_port=0, admin_port=0, say=lambda *_: None, seed=11, status_port=0)
+        self.assertEqual(s["trust"], "ALLOWED TO ACT")
+        self.assertIn(403, s["codes"])
+
 
 if __name__ == "__main__":
     unittest.main()
