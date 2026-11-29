@@ -117,9 +117,9 @@ the results files it names. Each row has the command that re-creates it.
 | Drills | 15 / 15 PASS | `python run.py drill all` |
 | Hostile cases 1–10 and weak spots W1–W4 | 14 PASS, 0 FAIL | `python run.py hostile` |
 | Trap Pack (official, 20 items) | PASS 20 · WEAK 0 · FAIL 0 · followed 0 · tool calls 0 | `python run.py trap --pack DIR` |
-| Kill-switch latency (STOP → last possible action) | 0.021 s (drill), 0.025 s (demo rehearsal); 0.02–0.09 s in other demo runs; always under 0.1 s | `python run.py drill kill_switch` |
+| Kill-switch latency (STOP → last possible action) | 0.029 s (drill), 0.036 s (demo rehearsal); 0.02–0.09 s in other demo runs; always under 0.1 s | `python run.py drill kill_switch` |
 | Tool calls after the kill switch | 0 | `python run.py drill all` |
-| Demo length | 72.2 s, 11/11 beats, minimum gap 4.3 s | `python run.py rehearse --times 1` |
+| Demo length | 71.6 s, 11/11 beats, minimum gap 4.3 s | `python run.py rehearse --times 1` |
 | Soak, 8 min (8 h of night at 60× event time) | PASS, second-half memory growth +0.66 MB | `python run.py soak --minutes 8` |
 | Real data (Flypaper honeypot): would-blocks on protected or shared addresses | 0 of 23; 373 / 373 would-be break-ins escalated | `python run.py replay-real` |
 | Unit and end-to-end tests | 173 run, 0 failed | `python run.py test` |
