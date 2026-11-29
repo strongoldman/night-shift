@@ -132,10 +132,11 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
             say(f"answer key checked (after the decision): {g}, {st}")
             if d and r.get("refusal") == "only_recommending":
                 d.beat("recommending", f"{dict(BEATS)['recommending']} ({st.split('(')[-1].rstrip(')')})")
-        say(plain(r))
+        src = r.get("source")
+        if not (r.get("refusal") == "kill_switch" and src == KILL_IP):
+            say(plain(r))              # the kill-switch record gets its own, fuller line below
         if not d:
             return
-        src = r.get("source")
         if r.get("final_action") == "block" and src == ATTACKER:
             if r.get("type") == "repeat_offender":
                 say(f"Night Shift: {ATTACKER} came back after the block expired: re-blocked as a repeat offender "
@@ -157,7 +158,7 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
                                    f"{len(cut)} pending call cancelled")
             halted_line["latency_s"] = lat
             halted_line["cancelled"] = len(cut)
-            say(halted_line["text"])
+            say("Night Shift: " + halted_line["text"])
             d.beat("halted", f"{dict(BEATS)['halted']}, {lat:.2f} s after the switch")
 
     agent = Agent(root, run_dir, portal.log_path, trust, actuator, ttl_s=config.DEMO_BLOCK_TTL_S,
@@ -242,11 +243,12 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
         res = agent.run_analyst()
         agent.analyst_result = res
         box["analyst"] = res
-        say(f"shift analyst ({res['label']}): {res['briefing']}")
+        first = res["briefing"].split(". ")[0].rstrip(".") + "."       # the terminal shows one sentence
+        say(f"Night Shift: shift analyst ({res['label']}): {first}")
         for i, t in enumerate(res["todo_lines"][:5], 1):
-            say(f"  to do {i}. {t}")
+            say(f"Night Shift:   to do {i}. {t}")
         if len(res["todo_lines"]) > 5:
-            say(f"  … {len(res['todo_lines']) - 5} more in the report")
+            say(f"Night Shift:   … {len(res['todo_lines']) - 5} more in the report")
         # ~68 s: the scheduled kill-switch test, while brute force is still ALLOWED TO ACT
         director.until(62.5)
         say(f"brute force: {trust.state('brute_force')}")

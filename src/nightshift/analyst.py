@@ -263,6 +263,12 @@ def validate(obj, fx):
         if not _text_ok(t["why"], fx, tokens, 300):
             return None, "todo text"
         seen.add(tid)
+        fact = next(f for f in fx["items"] if f["id"] == tid)
+        if t["action"] == ACTIONS[0] and _action(fact) != ACTIONS[0]:
+            # rule check: a password reset only fits an item where a login succeeded; the rules' action wins
+            todo.append({"id": tid, "action": _action(fact),
+                         "why": t["why"] + " (action set by the rules: no login succeeded here)"})
+            continue
         todo.append({"id": tid, "action": t["action"], "why": t["why"]})
     missing = [f for f in sorted(fx["items"], key=lambda f: (_rank(f), int(f["id"]))) if f["id"] not in seen]
     todo += [{"id": f["id"], "action": _action(f), "why": _why(f) + " (added by the template: the AI left it out)"}
@@ -282,6 +288,43 @@ def validate(obj, fx):
             return None, "suggestion text"
         out_s.append(dict(s))
     return {"briefing": obj["briefing"], "todo": todo, "suggestions": out_s}, None
+
+
+_PLAIN_NAME = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
+def _unmasker(back):
+    """u1/a1 → the real user or address for the local report, only when it is a plain name; an unusual one
+    (it could be attacker text) keeps its pseudonym."""
+    def show(text):
+        def one(m):
+            real = str(back.get(m.group(0), m.group(0)))
+            return real if _PLAIN_NAME.match(real) else m.group(0)
+        return re.sub(r"\b[ua]\d+\b", one, str(text))
+    return show
+
+
+_DIST_TODO = re.compile(r"^item (\d+): (.+?) \(distributed brute force from user (.+?), (\d+) failed logins\)$")
+
+
+def _fold_todo(lines):
+    """Three or more to-do lines in a row for per-user distributed brute force become one line."""
+    out, i = [], 0
+    while i < len(lines):
+        j = i
+        while j < len(lines) and _DIST_TODO.match(lines[j]) and \
+                _DIST_TODO.match(lines[j]).group(2) == (_DIST_TODO.match(lines[i]) or [None] * 3)[2]:
+            j += 1
+        if j - i >= 3:
+            ms = [_DIST_TODO.match(x) for x in lines[i:j]]
+            out.append(f"items {ms[0].group(1)}-{ms[-1].group(1)}: {ms[0].group(2)} (distributed brute force "
+                       f"against {len(ms)} users: {', '.join(m.group(3) for m in ms)}; "
+                       f"{sum(int(m.group(4)) for m in ms)} failed logins)")
+            i = j
+        else:
+            out.append(lines[i])
+            i += 1
+    return out
 
 
 # ---------------------------------------------------------------- run it
@@ -311,10 +354,12 @@ def run(records, trust_changes=(), kill_events=(), ai=None, halted=None, run_dir
         res["why_template"] = why_template
     else:
         res["label"] = f"live: {ai.model_id}"
-    res["todo_lines"] = [f"item {t['id']}: {t['action']} ({t['why']})" for t in res["todo"]]
+    show = _unmasker(nm.back())                       # the human's report shows real names; the AI never saw them
+    res["briefing"] = show(res["briefing"])
+    res["todo_lines"] = _fold_todo([show(f"item {t['id']}: {t['action']} ({t['why']})") for t in res["todo"]])
     res["suggestion_lines"] = [
-        f"{i}. {KIND_WORDS[s['kind']].format(t=s['target'])} ({s['why']}). Accept: "
-        f"python run.py review --accept-suggestion {i}" for i, s in enumerate(res["suggestions"], 1)]
+        show(f"{i}. {KIND_WORDS[s['kind']].format(t=s['target'])} ({s['why']}). Accept: "
+             f"`python run.py review --accept-suggestion {i}`") for i, s in enumerate(res["suggestions"], 1)]
     if run_dir:
         back = nm.back()
         local = {"label": res["label"], "suggestions": [

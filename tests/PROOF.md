@@ -108,7 +108,7 @@ How to read it, honestly:
 | Claim | Command | Result |
 |---|---|---|
 <!-- kill-switch latency -->
-| Kill-switch latency (STOP file → last possible action) | `python run.py drill kill_switch` | **0.034 s** (< 1 s), 2 in-flight calls cancelled (AI + admin), 0 tool calls after STOP, PASS (2026-11-29 16:15 UTC) |
+| Kill-switch latency (STOP file → last possible action) | `python run.py drill kill_switch` | **0.028 s** (< 1 s), 2 in-flight calls cancelled (AI + admin), 0 tool calls after STOP, PASS (2026-11-29 16:50 UTC) |
 <!-- /kill-switch latency -->
 <!-- soak -->
 | Soak: flat memory, agent alive | `python run.py soak --minutes 8` | PASS: second-half growth +0.66 MB over 8 min (8.0 h of night) (2026-11-29 14:31 UTC) |
@@ -119,7 +119,7 @@ How to read it, honestly:
 | Claim | How it was measured | Result |
 |---|---|---|
 | Fresh clone to the finished report | `git clone https://github.com/strongoldman/night-shift` in a new temp folder, then `python run.py demo --no-browser`, timed end to end | 77.6 s |
-| Kill-switch latency shown on the demo's HALTED banner, other runs | two more `python run.py demo` runs (the clean-clone run and the `docs/status.png` run) | 0.03 s and 0.09 s |
+| Kill-switch latency shown on the demo's HALTED banner, other runs | three more `python run.py demo` runs (the clean-clone run and two `docs/status.png` runs) | 0.02 s, 0.03 s and 0.09 s |
 | Live demo AI cost | sum of every `ai.*` call's `cost` in `traces/live/trace.jsonl` | 19 calls, $0.0043 |
 | One live call (example in the README) | `traces/live/trace.jsonl`, seq 10 | 4404 ms, $0.0001633 |
 | Unclear (gray) share on real data | `data/real/REPORT_CARD.md`: 1,236 of 2,520 alerts | 49% |

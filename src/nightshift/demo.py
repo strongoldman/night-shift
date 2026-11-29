@@ -26,7 +26,7 @@ def plain(record):
     if ref == "unverified_action":
         return f"Night Shift: couldn't prove the block on {src}, so rolled it back"
     if ref == "kill_switch":
-        return f"Night Shift: would {wd} {src}: refused, kill switch"
+        return f"Night Shift: would {wd} {src}: refused, the kill switch is on"
     if ref == "only_recommending":
         return f"Night Shift: would block {src}, only recommending"
     if fa == "close":

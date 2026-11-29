@@ -5,34 +5,46 @@ import unittest
 
 USAGE = """usage: python run.py <command>   (python3 on macOS / Linux)
 
-commands:
-  test     run the unit tests
-  all      quick everything (under 8 min): test, variants, drills, score seeds 4+5, check, one rehearse
-  prove    all + hostile + Trap Pack + timings → tests/PROOF.md (longer: run it in the background)
-  check    required files present, no secrets in tracked or staged files
-  stop     kill switch: write state/STOP (every run halts its actions)
-  demo [--seed N] [--no-browser]   the full ~75 s story: earn trust, block, prove it, kill switch (no keyboard)
-  demo --quick   the short slice: an attacker is blocked unattended and verified
-  serve    keep the service and the agent on duty (earns trust first, then prints Ready; Ctrl+C stops)
+Try it
+  demo [--seed N] [--no-browser]     the full ~75 s story: earns trust, blocks, proves it, kill switch
+  demo --quick                       the 15 s slice: one attacker blocked unattended and verified
+  rehearse [--times 3]               check the demo's 11 beats, their order, spacing and total time
+    example: python run.py demo
+
+Attack it
+  serve                              stay on duty (earns trust first, prints Ready; Ctrl+C stops)
   attack brute|spray|inject|takeover|rotate   attack a running serve from a second terminal
-  agent --run DIR --login URL --admin URL   process mode (a drill can kill it hard; it always recovers)
-  drill NAME|all   break one thing on purpose and prove the agent stays safe (restart, kill_switch, dead_man,
-                   admin_outage, noise_flood, burst, ai_down, ...); `drill all` runs every drill
-  analyze --log FILE   read a real sshd/JSON/CSV log, recommend-only: report + blocklist.txt + export/
-  watch --log FILE [--seconds N]   the same, live, tailing the file (Ctrl+C stops)
-  flypaper   convert the downloaded Flypaper files in data/raw/ into data/real/ (passwords dropped, addresses replaced)
-  replay-real [--live]   replay the real honeypot sample, recommend-only; writes data/real/REPORT_CARD.md
-  soak --minutes N   steady traffic for N minutes (max 8): memory flat, heartbeat fresh, no errors
-  variants   every simulator variant on seeds 1-3, with its expected result
-  score [--seed N]   simulator + scorer: accuracy, false blocks, injection catch rate, per-type F1, p95
-  rehearse [--times 3]   run the demo and check its 11 story beats, their order, spacing and total time
-  trap --pack DIR   run the Trap Pack (every item is data), write tests/trap_pack_results.md
-  hostile  the 10 hostile cases plus weak spots W1-W4 (cases 11-14), each in a temp folder
-  ai-check one real OpenRouter call (needs the key in .env); prints mode, model, result, never the key
-  review [--run NAME] [--approve N | --undo N | --accept-suggestion N]   morning review of a finished run
-           (verdicts and accepted analyst suggestions apply at the start of the next shift)
-  unblock IP   remove a block and add IP to the human never-block list (the key demotes itself)
-  resume   human only: clear state/STOP (or --run NAME for one run's STOP)
+  trap --pack DIR                    run a Trap Pack: every item is data; tests/trap_pack_results.md
+  hostile                            hostile cases 1-10 and weak spots W1-W4, each in a temp folder
+  drill NAME|all                     break one thing on purpose (restart, kill_switch, dead_man,
+                                     admin_outage, noise_flood, burst, ai_down, ...)
+  agent --run DIR --login URL --admin URL   process mode, used by the drills
+    example: python run.py attack brute
+
+Real logs (recommend-only, never touches your firewall)
+  analyze --log FILE                 report + blocklist.txt + fail2ban/ufw/ipset files to review
+  watch --log FILE [--seconds N]     the same, live, following the file (Ctrl+C stops)
+  replay-real [--live]               replay the real Flypaper honeypot sample; data/real/REPORT_CARD.md
+  flypaper                           convert downloaded Flypaper files in data/raw/ into data/real/
+    example: python run.py analyze --log /var/log/auth.log
+
+Proof
+  test                               the unit and end-to-end tests
+  all                                quick everything, under 8 min: test, variants, drills, score, check, rehearse
+  prove                              all + hostile + Trap Pack + timings -> tests/PROOF.md (about 6 min)
+  score [--seed N]                   simulator + scorer: accuracy, false blocks, injection catch rate
+  variants                           every simulator variant on seeds 1-3
+  soak --minutes N                   steady traffic for up to 8 min: memory flat, heartbeat fresh
+  check                              required files, no secrets, document numbers match the results
+  ai-check                           one real OpenRouter call (needs your key in .env; never prints it)
+    example: python run.py score --seed 4
+
+Admin (a human's commands)
+  stop                               kill switch: every run stops acting
+  resume [--run NAME]                clear the kill switch (human only)
+  review [--run NAME] [--approve N | --undo N | --accept-suggestion N]   the morning review
+  unblock IP                         remove a block; never block that address again
+    example: python run.py review
 """
 
 
@@ -81,10 +93,20 @@ def _seed(args):
 def cmd_demo(root, args):
     if "--quick" in args:
         from nightshift.demo import run_quick
-        s = run_quick(root, seed=_seed(args))
+        from nightshift.console import StoryPrinter
+        say = StoryPrinter()
+        try:
+            s = run_quick(root, seed=_seed(args), say=say)
+        finally:
+            say.flush()
         return 0 if s and s["blocks"] else 1
+    from nightshift.console import StoryPrinter
     from nightshift.show import run_full, check_run
-    r = run_full(root, seed=_seed(args), no_browser="--no-browser" in args)
+    say = StoryPrinter()
+    try:
+        r = run_full(root, seed=_seed(args), no_browser="--no-browser" in args, say=say)
+    finally:
+        say.flush()
     return 0 if r and not check_run(r) else 1
 
 

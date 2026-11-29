@@ -167,37 +167,89 @@ def _bar(state):
 
 
 CSS = """
-:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2129;--mute:#5f6672;--line:#dfe2e8;--ok:#0a7d27;--rec:#a26b00;
---bad:#b00020;--story:#e8f0fe;--bar:#e6e8ec}
-@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1c1f24;--ink:#eceff3;--mute:#9aa3ad;--line:#2c3138;
---ok:#3ccf65;--rec:#f0b43c;--bad:#ff4d6a;--story:#1d2a44;--bar:#2c3138}}
-*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);
-color:var(--ink)}main{max-width:1100px;margin:0 auto;padding:16px}
-.halt{background:var(--bad);color:#fff;font-size:34px;font-weight:800;padding:14px 16px;text-align:center}
-.story{font-size:28px;font-weight:700;padding:18px 20px;background:var(--story);border-radius:10px;margin:0 0 10px}
-.meta{color:var(--mute);font-size:13px;margin-bottom:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
-.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:8px 0}
-.bar{margin:6px 0 10px}.bar .lab{display:flex;justify-content:space-between;gap:8px;font-weight:600}
-.bar .track{height:14px;background:var(--bar);border-radius:7px;overflow:hidden;margin-top:4px}
-.bar .fill{height:100%}.on .fill{background:var(--ok)}.rec .fill{background:var(--rec)}.off .fill{background:var(--mute)}
-.on .st{color:var(--ok)}.rec .st{color:var(--rec)}
-ul,ol{margin:0;padding-left:20px}li{margin:2px 0;overflow-wrap:anywhere}
-.mono{font:13px/1.5 ui-monospace,Consolas,monospace}
-.cd{color:var(--bad);font-variant-numeric:tabular-nums;font-weight:700}
-.big{font-size:22px;font-weight:700}.mute{color:var(--mute)}
+:root{--bg:#0f1216;--card:#181c22;--ink:#eef1f5;--mute:#98a2ae;--line:#2a3038;--ok:#2fd168;--rec:#f2b33d;
+--bad:#ff4560;--story:#1b2b4a;--bar:#2a3038;--accent:#6aa8ff}
+*{box-sizing:border-box}body{margin:0;font:18px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);
+color:var(--ink)}main{max-width:1640px;margin:0 auto;padding:18px 24px 28px}
+.halt{background:var(--bad);color:#fff;font-size:44px;font-weight:900;letter-spacing:1px;padding:16px 24px;
+text-align:center}
+.halt small{display:block;font-size:20px;font-weight:600;letter-spacing:0;opacity:.95}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;color:var(--mute);font-size:16px;
+margin-bottom:12px}.top b{color:var(--ink);font-size:20px;letter-spacing:.5px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:6px;background:var(--ok);margin-right:8px}
+.dot.stale{background:var(--bad)}
+.story{font-size:40px;line-height:1.2;font-weight:800;padding:24px 30px;background:var(--story);
+border-left:10px solid var(--accent);border-radius:12px;margin:0 0 18px}
+.story.halted{border-left-color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tile .k{font-size:14px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute)}
+.tile .v{font-size:38px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}
+.tile .v.ok{color:var(--ok)}.tile .v.rec{color:var(--rec)}.tile .v.bad{color:var(--bad)}
+.grid{display:grid;grid-template-columns:1.1fr 1fr;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;min-width:0}
+.card h2{font-size:15px;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);margin:4px 0 12px}
+.card section+section{margin-top:20px}
+.bar{margin:4px 0 16px}.bar .lab{display:flex;justify-content:space-between;gap:8px;font-size:24px;font-weight:700}
+.bar .track{height:26px;background:var(--bar);border-radius:13px;overflow:hidden;margin-top:6px}
+.bar .fill{height:100%;border-radius:13px}.on .fill{background:var(--ok)}.rec .fill{background:var(--rec)}
+.off .fill{background:var(--mute)}.on .st{color:var(--ok)}.rec .st{color:var(--rec)}
+.bar.small .lab{font-size:19px}.bar.small .track{height:16px}
+.blk{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;margin:8px 0;
+background:#10141a;border:1px solid var(--line);border-radius:10px}
+.blk .ip{font:700 22px ui-monospace,Consolas,monospace}.blk .proof{color:var(--ok);font-size:16px}
+.cd{color:var(--bad);font-variant-numeric:tabular-nums;font-weight:800;font-size:28px;white-space:nowrap}
+.calls{list-style:none;margin:0;padding:0;font:16px/1.5 ui-monospace,Consolas,monospace}
+.calls li{padding:5px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.calls li.good{color:var(--ok)}.calls li.bad{color:var(--bad)}
+.now{font-size:26px;font-weight:700;margin:0}
+ul.plain{margin:0;padding-left:22px}ul.plain li{margin:3px 0;overflow-wrap:anywhere}
+.mute{color:var(--mute)}
+@media (max-width:1100px){.tiles{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}
+.story{font-size:30px}}
 """
 
 
-def _bars(rows, e):
+def _bars(rows, e, small=False):
     out = []
     for t in rows:
         pct, cls, words = _bar(t.get("state"))
-        out.append(f"<div class='bar {cls}'><div class='lab'><span>{e(t.get('label'))}</span>"
-                   f"<span class='st'>{e(words)}</span></div><div class='track'><div class='fill' "
-                   f"style='width:{pct}%'></div></div></div>")
+        out.append(f"<div class='bar {cls}{' small' if small else ''}'><div class='lab'>"
+                   f"<span>{e(t.get('label'))}</span><span class='st'>{e(words)}</span></div>"
+                   f"<div class='track'><div class='fill' style='width:{max(pct, 2)}%'></div></div></div>")
     return out
+
+
+_ISO = re.compile(r"\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d)(?:\.\d+)?\+00:00")
+
+
+def _when(text):
+    """'2026-11-29T16:54:01+00:00' → '16:54:01 UTC' (readable from across a room)."""
+    return _ISO.sub(r"\1 UTC", str(text))
+
+
+def _call_class(text):
+    """Colour a tool-call line: red when it failed or was cancelled, green when it proved something."""
+    t = str(text)
+    if "cancelled" in t or "failed" in t or "error" in t:
+        return "bad"
+    if "refused 403" in t or "listed: yes" in t or "→ OK" in t:
+        return "good"
+    return ""
+
+
+def _tiles(status, halted, e):
+    trust = status.get("trust", [])
+    first = _bar(trust[0].get("state"))[1] if trust else "off"
+    q = status.get("queue", {})
+    perm = ("HALTED", "bad") if halted else (("ALLOWED TO ACT", "ok") if first == "on" else ("recommending", "rec"))
+    cost = str(status.get("cost", "")).replace("AI calls: ", "").split(" (")[0]
+    tiles = [("Permission to act", *perm),
+             ("Verified blocks", q.get("blocked", 0), "ok" if q.get("blocked") else ""),
+             ("Waiting for your review", q.get("waiting_for_review", 0), "rec" if q.get("waiting_for_review") else ""),
+             ("AI calls · cost", cost, "")]
+    return "<div class='tiles'>" + "".join(f"<div class='tile'><div class='k'>{e(k)}</div><div class='v {c}'>"
+                                           f"{e(v)}</div></div>" for k, v, c in tiles) + "</div>"
 
 
 def render(status):
@@ -205,44 +257,45 @@ def render(status):
     if not status:
         return "<!doctype html><meta http-equiv='refresh' content='1'><p>Starting…</p>"
     stale = status.get("heartbeat_age_s", 0) > config.HEARTBEAT_STALE_S
+    halted = bool(status.get("halted"))
     P = ["<!doctype html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='1'>",
          "<meta name='viewport' content='width=device-width,initial-scale=1'>",
          f"<title>Night Shift: status</title><style>{CSS}</style></head><body>"]
-    if status.get("halted"):
-        P.append(f"<div class='halt'>HALTED: {e(status.get('halt_reason'))}</div>")
+    if halted:
+        P.append(f"<div class='halt'>HALTED: the kill switch is on<small>{e(_when(status.get('halt_reason')))}</small></div>")
     if str(status.get("config", "")).startswith("recommend-only"):
         P.append(f"<div class='halt'>{e(status.get('config'))}</div>")
-    P.append(f"<main><div class='story'>{e(status.get('story'))}</div>")
     hb = f"heartbeat {e(status.get('heartbeat_age_s'))} s ago" + (" (STALE)" if stale else "")
-    P.append(f"<div class='meta'>{hb} · updated {e(status.get('updated'))}</div><div class='grid'>")
-    P.append("<section class='card'><h2>Permission to act (earned)</h2>")
+    P.append(f"<main><div class='top'><span><span class='dot{' stale' if stale else ''}'></span><b>NIGHT SHIFT</b>"
+             f" · guarding the sandbox login service</span><span>{hb} · updated {e(_when(status.get('updated')))}"
+             f"</span></div><div class='story{' halted' if halted else ''}'>{e(status.get('story'))}</div>")
+    P.append(_tiles(status, halted, e) + "<div class='grid'><div class='card'>")
+    P.append("<section><h2>Permission to act: earned, never granted</h2>")
     P += _bars(status.get("trust", []), e)
-    q = status.get("queue", {})
-    P.append(f"<h2>Waiting for your review</h2><p><span class='big'>{e(q.get('waiting_for_review', 0))}</span>"
-             f" item(s) · {e(q.get('blocked', 0))} blocked so far</p>")
-    P.append("<h2>Active blocks</h2>")
+    P.append("</section><section><h2>Active blocks: each one proved, each one expires</h2>")
     blocks = status.get("blocks", [])
     if not blocks:
-        P.append("<p class='mute'>none</p>")
+        P.append("<p class='mute'>none right now</p>")
     for b in blocks:
         v = b.get("verified") or {}
-        P.append(f"<p>{e(b['ip'])}: blocked, expires in <span class='cd'>{e(b.get('expires_in_s'))} s</span>"
-                 f"<br><span class='mute'>verified: listed {e('yes' if v.get('listed') else 'no')}, probe refused "
-                 f"{e(v.get('probe'))}</span></p>")
-    P.append("</section>")
-    P.append(f"<section class='card'><h2>Right now</h2><p class='big'>{e(status.get('current_step'))}</p>"
-             "<h2>Last 10 tool calls</h2><ol class='mono'>")
-    P += [f"<li>{e(c)}</li>" for c in status.get("tool_calls", [])] or ["<li class='mute'>none yet</li>"]
-    P.append("</ol><h2>Last decisions</h2><ol class='mono'>")
-    P += [f"<li>{e(d)}</li>" for d in status.get("last_decisions", [])] or ["<li class='mute'>none yet</li>"]
-    P.append("</ol></section>")
+        proof = (f"proved: listed, and a login as the attacker was refused {v.get('probe')}" if v.get("listed")
+                 else "not proved")
+        P.append(f"<div class='blk'><div><span class='ip'>{e(b['ip'])}: blocked, expires in</span><div class='proof'>"
+                 f"{e(proof)}</div></div><span class='cd'>{e(b.get('expires_in_s'))} s</span></div>")
+    P.append("</section><section><h2>Last decisions</h2><ul class='plain'>")
+    P += [f"<li>{e(d)}</li>" for d in status.get("last_decisions", [])[:6]] or ["<li class='mute'>none yet</li>"]
+    P.append("</ul></section></div><div class='card'>")
+    P.append(f"<section><h2>Right now</h2><p class='now'>{e(status.get('current_step'))}</p></section>"
+             "<section><h2>Last 10 tool calls (newest first)</h2><ul class='calls'>")
+    P += [f"<li class='{_call_class(c)}'>{e(c)}</li>" for c in status.get("tool_calls", [])] or \
+        ["<li class='mute'>none yet</li>"]
     ai = status.get("ai") or {}
-    P.append(f"<section class='card'><h2>AI (on probation too)</h2><p><b>{e(ai.get('mode'))}</b><br>"
-             f"{e(status.get('cost'))}<br>shift analyst: {e(ai.get('analyst', '-'))}</p>")
-    P += _bars(ai.get("trust", []), e)
-    P.append(f"<h2>Unclear cases the AI looked at ({e(ai.get('cases_total', 0))})</h2><ul class='mono'>")
-    P += [f"<li>{e(c)}</li>" for c in ai.get("cases", [])] or ["<li class='mute'>none</li>"]
-    P.append("</ul></section></div></main></body></html>")
+    P.append(f"</ul></section><section><h2>AI: on probation too</h2><p><b>{e(ai.get('mode'))}</b><br>"
+             f"{e(status.get('cost'))} · shift analyst: {e(ai.get('analyst', '-'))}</p>")
+    P += _bars(ai.get("trust", []), e, small=True)
+    P.append(f"<p class='mute'>Unclear cases the AI looked at: {e(ai.get('cases_total', 0))}</p><ul class='plain'>")
+    P += [f"<li>{e(c)}</li>" for c in ai.get("cases", [])[:4]]
+    P.append("</ul></section></div></div></main></body></html>")
     return "".join(P)
 
 

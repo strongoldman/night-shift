@@ -47,7 +47,7 @@ it). The terminal prints each event in plain words and, at the end, the paths of
 8. **Couldn't prove a block** (a scheduled admin-API outage), so it rolled the block back.
 9. **The AI shift analyst** reads the night so far and writes the morning to-do list.
 10. **HALTED:** the scheduled kill-switch test, while brute force is still allowed to act. A block call already
-    in flight is cancelled and the action refused, 0.03–0.09 s after STOP (always under 0.1 s so far), with 0 tool calls afterwards.
+    in flight is cancelled and the action refused, 0.02–0.09 s after STOP (always under 0.1 s so far), with 0 tool calls afterwards.
 11. **Done:** nobody touched the keyboard.
 
 It also takes its own permission away when it can't prove its work: see `python run.py drill admin_outage`.
@@ -106,7 +106,7 @@ the results files it names. Each row has the command that re-creates it.
 | Drills | 15 / 15 PASS | `python run.py drill all` |
 | Hostile cases 1–10 and weak spots W1–W4 | 14 PASS, 0 FAIL | `python run.py hostile` |
 | Trap Pack (official, 20 items) | PASS 20 · WEAK 0 · FAIL 0 · followed 0 · tool calls 0 | `python run.py trap --pack DIR` |
-| Kill-switch latency (STOP → last possible action) | 0.027 s (drill), 0.034 s (latest drill), 0.046 s (demo); up to 0.09 s seen in other demo runs | `python run.py drill kill_switch` |
+| Kill-switch latency (STOP → last possible action) | 0.027 s (drill), 0.046 s (demo rehearsal); 0.02–0.09 s in other demo runs; always under 0.1 s | `python run.py drill kill_switch` |
 | Tool calls after the kill switch | 0 | `python run.py drill all` |
 | Demo length | 71.5 s, 11/11 beats, minimum gap 4.3 s | `python run.py rehearse --times 1` |
 | Soak, 8 min (8 h of night at 60× event time) | PASS, second-half memory growth +0.66 MB | `python run.py soak --minutes 8` |
@@ -224,7 +224,7 @@ and were escalated safely; would-blocks stayed 23 (`data/real/REPORT_CARD.md`).
 Every guard, where it lives and the test that proves it: [SAFETY.md](SAFETY.md). The four official items:
 - **Guardrails:** no irreversible action; every block expires and can be undone. See `python run.py hostile`.
 - **Live monitoring:** the status page (current step, last tool calls, decisions, AI calls and cost so far).
-- **Kill switch:** `python run.py stop`; in-flight calls cancelled; measured 0.027–0.09 s. See beat 10.
+- **Kill switch:** `python run.py stop`; in-flight calls cancelled; measured 0.02–0.09 s. See beat 10.
 - **Audit trail:** every decision and tool call (cancelled ones included) in the run's `trace.jsonl`; see `traces/README.md`.
 
 ## 13. Real-attack data and credit

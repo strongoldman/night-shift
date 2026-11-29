@@ -9,6 +9,7 @@ must appear in the facts and no address or user may appear that isn't in them, o
 Explanations never affect a decision. In mock mode a template is used, labelled as such.
 """
 import html
+from datetime import datetime, timezone
 import json
 import os
 import re
@@ -36,12 +37,12 @@ def template_explanation(f):
     k = f.get("kind")
     src = f.get("source") or "the source"
     if k == "block":
-        return (f"{src} kept failing to log in ({f.get('type')}), so Night Shift blocked it and proved the block "
+        return (f"{src} kept failing to log in ({str(f.get('type')).replace('_', ' ')}), so Night Shift blocked it and proved the block "
                 f"with a refused probe login. If that address is yours, undo it. {TEMPLATE_LABEL}")
     if k == "break_in":
         return (f"Someone logged in after {f.get('failures', 0)} failed tries. That can be a stolen password, so "
                 f"Night Shift left it for you instead of acting. Check with the account owner. {TEMPLATE_LABEL}")
-    return (f"{f.get('headline')}. Night Shift did not act on this; it waits for your verdict. {TEMPLATE_LABEL}")
+    return f"Night Shift did not act on this; it waits for your verdict. {TEMPLATE_LABEL}"
 
 
 def _numbers(obj):
@@ -119,7 +120,8 @@ def sections(records, trust_changes=(), kill_events=(), run_name="", explainer=N
     for b in blocks:
         f = {"kind": "block", "source": b["source"], "type": b.get("type")}
         b["explanation"] = ex.explain(f)
-        b["undo"] = f"python run.py review --run {run_name} --undo {b['n']}  (or: python run.py unblock {b['source']})"
+        b["undo"] = f"python run.py review --run {run_name} --undo {b['n']}"
+        b["unblock"] = f"python run.py unblock {b['source']}"
         b["verification"] = b["headline"].split("(", 1)[-1].rstrip(")")
     for q in open_q:
         q["explanation"] = ex.explain({"kind": "queue", "headline": q["headline"], "users": q.get("users", [])})
@@ -150,22 +152,23 @@ def sections(records, trust_changes=(), kill_events=(), run_name="", explainer=N
 
 # ---------- rendering
 def to_markdown(s):
+    now = datetime.now(timezone.utc)
+    local = now.astimezone()
     L = [f"Night Shift morning report for run {_t(s['run'])}.",
          s["analyst"]["briefing"] if s["analyst"]["briefing"].startswith("While you were away")
          else "While you were away: " + s["analyst"]["briefing"],
-         f"{len(s['break_ins'])} possible break-in(s), {len(s['blocks'])} verified block(s), "
-         f"{len(s['queue'])} item(s) waiting for your review.", ""]
+         f"Written {now:%Y-%m-%d %H:%M} UTC ({local:%H:%M} your local time, UTC{local:%z}). "
+         "Times in the items below are UTC.", ""]
     L += [f"## 1. Shift analyst ({_t(s['analyst'].get('label'))})", "", "To do:"]
     L += [f"{i}. {_t(t)}" for i, t in enumerate(s["analyst"]["todo"], 1)] + ["", "Suggestions:"]
     L += [f"- {_t(t)}" for t in s["analyst"]["suggestions"]] + ["", "## 2. Possible break-ins", ""]
     L += [f"- {_t(b['source'])}: {b['failures']} failures then a success (users {_t(', '.join(b['users']))}). "
           f"{_t(b['explanation'], 700)}" for b in s["break_ins"]] or ["- none"]
     L += ["", "## 3. Blocks (each verified)", ""]
-    L += [f"- {b['n']}. {_t(b['headline'])}. {_t(b['explanation'], 700)}\n  undo: `{_t(b['undo'])}`"
-          for b in s["blocks"]] or ["- none"]
+    L += [f"- {b['n']}. {_t(b['headline']).replace('_', ' ')}. {_t(b['explanation'], 700)}\n"
+          f"  undo: `{_t(b['undo'])}` or `{_t(b['unblock'])}`" for b in s["blocks"]] or ["- none"]
     L += ["", "## 4. Waiting for your review", ""]
-    L += [f"- {q['n']}. [{_t(q['priority'])}] {_t(q['headline'])}. {_t(q['explanation'], 700)}"
-          for q in s["queue"]] or ["- nothing waiting"]
+    L += _queue_lines(s["queue"]) or ["- nothing waiting"]
     L += ["", "## 5. Hostile content flagged", ""]
     L += [f"- {_t(h['source'])}: {_t(h['type'])}, flags {_t(', '.join(h['flags']))}, tags "
           f"{_t(', '.join(h['tags']))}, user field shown as data: `{_t(h['sample_user'], 80)}` → {_t(h['action'])}"
@@ -177,11 +180,35 @@ def to_markdown(s):
     return "\n".join(L) + "\n"
 
 
+_DIST = re.compile(r"^distributed brute force from user (.+?): 1 alert\(s\), (\d+) failed logins")
+
+
+def _queue_lines(queue):
+    """One line per item; a run of 3+ per-user distributed brute-force items folds into one line (no walls)."""
+    out, i = [], 0
+    while i < len(queue):
+        q, j = queue[i], i
+        while j < len(queue) and _DIST.match(queue[j]["headline"]) and queue[j]["priority"] == q["priority"]:
+            j += 1
+        if j - i >= 3:
+            run = queue[i:j]
+            users = ", ".join(_DIST.match(r["headline"]).group(1) for r in run)
+            fails = sum(int(_DIST.match(r["headline"]).group(2)) for r in run)
+            out.append(f"- {run[0]['n']}-{run[-1]['n']}. [{_t(q['priority'])}] distributed brute force against "
+                       f"{len(run)} users ({_t(users)}): {fails} failed logins from many addresses. Night Shift "
+                       "did not act on these; they wait for your verdict (one item number per user).")
+            i = j
+            continue
+        out.append(f"- {q['n']}. [{_t(q['priority'])}] {_t(q['headline'])}. {_t(q['explanation'], 700)}")
+        i += 1
+    return out
+
+
 def to_html(md):
     """Every value is already escaped for text; this escapes it again for HTML and adds light structure."""
     body = []
     for line in md.splitlines():
-        h = html.escape(line, quote=True)
+        h = re.sub(r"`([^`]*)`", r"<code>\1</code>", html.escape(line, quote=True))
         if line.startswith("## "):
             body.append(f"<h2>{h[3:]}</h2>")
         elif line.startswith("- ") or re.match(r"^\d+\. ", line):
@@ -189,9 +216,12 @@ def to_html(md):
         elif line.strip():
             body.append(f"<p>{h}</p>")
     return ("<!doctype html><meta charset=utf-8><title>Night Shift morning report</title>"
-            "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:820px;margin:24px auto;padding:0 16px;"
-            "background:#fff;color:#111}h2{margin-top:28px;border-bottom:1px solid #ddd}.item{margin:4px 0 4px 12px}"
-            "@media(prefers-color-scheme:dark){body{background:#111;color:#eee}}</style>\n" + "\n".join(body) + "\n")
+            "<style>body{font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;max-width:900px;margin:28px auto;"
+            "padding:0 20px;background:#fff;color:#16181d}h2{margin-top:30px;padding-bottom:4px;font-size:21px;"
+            "border-bottom:2px solid #e3e6eb}p:first-of-type{font-size:22px;font-weight:700}"
+            ".item{margin:6px 0 6px 12px}code{font:14px ui-monospace,Consolas,monospace;background:#f1f3f6;"
+            "padding:1px 5px;border-radius:4px;user-select:all}@media(prefers-color-scheme:dark){body{"
+            "background:#121417;color:#eceff3}h2{border-color:#2c3138}code{background:#22262c}}</style>\n" + "\n".join(body) + "\n")
 
 
 def write(run_dir, records, trust_changes=(), kill_events=(), explainer=None, analyst=None):

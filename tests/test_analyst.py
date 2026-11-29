@@ -227,3 +227,19 @@ class StatusPanel(unittest.TestCase):
         page = render(st)
         for want in ("deciding alert A7", "AI calls: 1 · $0.0021", "cancelled (kill switch)", "AI: brute force"):
             self.assertIn(want, page)
+
+
+class AnalystRuleCheckTest(unittest.TestCase):
+    """Polish log: the live analyst may not recommend a password reset where no login succeeded."""
+
+    def test_password_reset_only_where_a_login_succeeded(self):
+        from nightshift import analyst
+        fx = {"items": [{"id": "1", "kind": "queue", "type": "distributed_brute_force", "priority": "high"}],
+              "targets": {}}
+        obj = {"briefing": "While you were away, one item waits.",
+               "todo": [{"id": "1", "action": analyst.ACTIONS[0], "why": "many failures"}], "suggestions": []}
+        res, why = analyst.validate(obj, fx)
+        if res is None:
+            self.fail(f"validation refused the answer: {why}")
+        self.assertNotEqual(res["todo"][0]["action"], analyst.ACTIONS[0])
+        self.assertIn("action set by the rules", res["todo"][0]["why"])
