@@ -2,11 +2,13 @@
 
 `Agent.tick()` handles everything new in the log once; `run_forever` calls it in a thread with a heartbeat.
 """
+import io
+import json
 import os
 import threading
 import time
 
-from nightshift import config, review, rules
+from nightshift import config, fileio, review, rules
 from nightshift.builder import Builder
 from nightshift.chain import Authority, InstanceLock
 from nightshift.gate import Gate
@@ -14,9 +16,18 @@ from nightshift.reader import Reader, Tailer
 from nightshift.trace import Trace
 
 
+def fingerprint(alert):
+    """A stable identity for an alert, the same on a replay: kind, key and the log offset of its last event."""
+    refs = [e.ref.offset for e in alert.events if getattr(e, "ref", None) is not None]
+    off = refs[-1] if refs else (alert.counts.get("ref") or {}).get("offset") if isinstance(
+        alert.counts.get("ref"), dict) else None
+    return f"{alert.kind}|{alert.key}|{off}|{len(alert.events)}"
+
+
 class Agent:
     def __init__(self, root, run_dir, log_path, permissions, actuator=None, ttl_s=None, on_decision=None,
-                 mode="mock", model_id="none (rules only)", ai=None, state_dir=None, write_report=True):
+                 mode="mock", model_id="none (rules only)", ai=None, state_dir=None, write_report=True,
+                 recover=False):
         self.root, self.run_dir = root, run_dir
         self.trace = Trace(os.path.join(run_dir, "trace.jsonl"))
         self.builder = Builder()
@@ -53,16 +64,27 @@ class Agent:
         self._lock = threading.Lock()
         self._gate_lock = threading.Lock()
         self.ai = ai
+        self.offset_path = os.path.join(run_dir, "offset.json")
+        self.decided_fps = set()
+        self.pending = {}            # alert_id -> start offset of its line (gray cases waiting for the AI)
+        self.recovery = None
+        self.duplicates_skipped = 0
+        if recover:
+            self._recover()
         self.worker = None
         if ai is not None:
             from nightshift.ai import Worker
             self.worker = Worker(ai, self._decided)
+            ai.halted = lambda: self.gate.kill.active()[0]
             self.mode, self.model_id = ai.mode, ai.model_id
 
     def _decided(self, d, alert, now):
         with self._gate_lock:
             record = self.gate.process(d, alert, now)
             self.decisions.append(record)
+            if getattr(alert, "fp", None):
+                self.decided_fps.add(alert.fp)
+            self.pending.pop(alert.alert_id, None)
         if self.on_decision:
             self.on_decision(record)
 
@@ -93,18 +115,103 @@ class Agent:
             if self.state_dir:
                 self._human_unblocks()
             self.current_step = "reading the login log"
-            for text, off, flags in self.tailer.poll():
+            lines = self.tailer.poll()
+            for i, (text, off, flags) in enumerate(lines):
+                end = lines[i + 1][1] if i + 1 < len(lines) else self.tailer.offset
+                decided = False
                 for rec in self.reader.feed(text, off, flags):
                     for alert in self.builder.ingest(rec):
+                        alert.fp = fingerprint(alert)
+                        if alert.fp in self.decided_fps:      # decided before a crash: never twice
+                            self.duplicates_skipped += 1
+                            continue
                         self.current_step = f"deciding alert {alert.alert_id}"
                         d = rules.decide(alert, self.ttl_s)
                         now = alert.window_end or self.reader.clock.current
-                        if self.worker is not None and d.rule.endswith("_gray"):
+                        if self.worker is not None and d.rule.endswith("_gray") and not self.gate.kill.active()[0]:
+                            self.pending[alert.alert_id] = off
                             self.worker.submit(d, alert, now)     # gray → AI thread; rules keep flowing
                             continue
                         self._decided(d, alert, now)
+                        decided = True
+                if decided:
+                    self._save_offset(end)            # after each decision (L17: the replay stops here)
+            if lines:
+                self._save_offset(self.tailer.offset)
             self.heartbeat = time.time()
             self.current_step = "watching the login log"
+
+    # ---------- crash recovery (SPEC §16)
+    def _save_offset(self, end):
+        """Atomically save how far the log is fully decided. A gray case still with the AI holds it back."""
+        if self.pending:
+            end = min([end] + list(self.pending.values()))
+        try:
+            fileio.atomic_write_json(self.offset_path, {"log": os.path.basename(self.tailer.path), "offset": end})
+        except OSError:
+            pass
+
+    def _recover(self):
+        """Rebuild the windows by replaying the log ONLY up to the saved offset, without alerting (L17); load
+        decided alerts from the trace (no duplicates); read active blocks back from the service (never
+        re-applied); then continue from the offset."""
+        info = {"type": "recovery", "final_action": "escalate", "tool_calls": []}
+        off = 0
+        try:
+            with open(self.offset_path, encoding="utf-8") as fh:
+                saved = json.load(fh)
+            off = saved.get("offset")
+            if isinstance(off, bool) or not isinstance(off, int) or off < 0:
+                raise ValueError("bad offset")
+            off = min(off, os.path.getsize(self.tailer.path))
+        except FileNotFoundError:
+            off = 0
+        except (OSError, ValueError, TypeError, AttributeError):
+            off = 0
+            info["warning"] = "saved offset unreadable: replaying nothing, deduplicating against the trace"
+        replayed = 0
+        if off:
+            with open(self.tailer.path, "rb") as fh:
+                data = fh.read(off)
+            for text, o, flags in fileio.read_bounded_lines(io.BytesIO(data)):
+                for rec in self.reader.feed(text, o, flags):
+                    for alert in self.builder.ingest(rec):     # windows rebuilt; alerts NOT raised
+                        alert.fp = fingerprint(alert)
+                replayed += 1
+        self.tailer.offset = off
+        for r in review.read_trace(self.run_dir):
+            if r.get("fp"):
+                self.decided_fps.add(r["fp"])
+            if r.get("final_action") in ("block", "throttle") and (r.get("saw") or {}).get("window"):
+                try:
+                    from datetime import datetime
+                    self.gate.executed_blocks.append(datetime.fromisoformat(r["saw"]["window"][1]).timestamp())
+                except (ValueError, TypeError, IndexError):
+                    pass
+        blocks, orphans = [], []
+        traced = {r.get("source") for r in review.read_trace(self.run_dir) if r.get("final_action") == "block"}
+        if self.actuator is not None:
+            calls = []
+            for ip, left in self.actuator.listed_blocks(calls):
+                now = self.reader.clock.current.timestamp() if self.reader.clock.current else time.time()
+                self.gate.active[ip] = now + left
+                blocks.append(ip)
+                if ip not in traced:
+                    orphans.append(ip)
+            info["tool_calls"] = calls
+        if orphans:
+            info["orphan_blocks"] = orphans
+            info["priority"] = "high"
+        info.update({"replayed_to_offset": off, "lines_replayed": replayed,
+                     "decided_alerts_loaded": len(self.decided_fps), "blocks_read_back": blocks,
+                     "reasons": [f"restarted: replayed {replayed} line(s) up to byte {off} without alerting, "
+                                 f"{len(self.decided_fps)} decided alert(s) loaded, {len(blocks)} block(s) read "
+                                 f"back from the service (not re-applied)"]
+                     + ([f"block(s) on {', '.join(orphans)} were placed just before the crash and had no trace "
+                         f"record yet: kept (they expire on their own), not re-applied, listed for your review"]
+                        if orphans else [])})
+        self.recovery = info
+        self.trace.write(info)
 
     def _loop(self, interval):
         while not self._stop.is_set():
@@ -151,13 +258,13 @@ class Agent:
         from nightshift import report
         from nightshift.ai import AI
         kill = []
-        on, why = self.gate.kill.active()
+        on, why = self.gate.kill.active()      # after STOP: no AI call of any kind, so template explanations
         if on:
             kill.append(f"HALTED: {why}")
         try:
             self.report_path, self.report = report.write(
                 self.run_dir, review.read_trace(self.run_dir), getattr(self.authority, "changes", []) or [],
-                kill, report.Explainer(self.ai if isinstance(self.ai, AI) else None), analyst)
+                kill, report.Explainer(self.ai if isinstance(self.ai, AI) and not on else None), analyst)
         except OSError as e:
             self.report_path = None
             self.report = {"error": type(e).__name__}

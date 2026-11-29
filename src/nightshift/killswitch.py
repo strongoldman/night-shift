@@ -31,6 +31,17 @@ class KillSwitch:
                 return True, reason
         return False, ""
 
+    def since(self):
+        """Seconds since the oldest present STOP file was written (None if no STOP)."""
+        import time
+        ages = []
+        for p in self.paths:
+            try:
+                ages.append(time.time() - os.path.getmtime(p))
+            except OSError:
+                pass
+        return round(max(ages), 3) if ages else None
+
     def trigger(self, reason, global_=False):
         path = self.paths[0] if global_ else self.run_stop
         write_stop(path, reason)

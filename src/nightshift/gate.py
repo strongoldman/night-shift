@@ -267,7 +267,7 @@ class Gate:
             "permission": f"{d.permission_key}: {d.permission_state}" if d.permission_key else None,
             "refusal": d.refusal, "priority": d.priority, "verified": d.verified, "tags": d.tags,
             "reasons": d.reasons, "underlying": d.underlying, "gate_steps": d.gate_steps, "ai": d.ai, "ttl_s": d.ttl_s,
-            "saw": saw_from_alert(alert), "tool_calls": tool_calls,
+            "saw": saw_from_alert(alert), "tool_calls": tool_calls, "fp": getattr(alert, "fp", None),
             "duration_ms": round((time.monotonic() - t0) * 1000, 1),
         }
         try:
@@ -332,6 +332,9 @@ class Gate:
             self.active[d.source] = t + (d.ttl_s or config.THROTTLE_TTL_S)
         else:
             self._refuse(d, result.get("code", "unverified_action"))
+            if result.get("code") == "kill_switch":
+                cut = [c for c in tool_calls if c.get("result") == "cancelled_by_kill_switch"]
+                d.reasons.append(f"halted: kill switch; {len(cut)} call(s) in flight cancelled, result discarded")
 
     def _act(self, d, tool_calls, now):
         if self.actuator is None:
@@ -347,3 +350,6 @@ class Gate:
             self.active[d.source] = t + (d.ttl_s or config.BLOCK_TTL_S)
         else:
             self._refuse(d, result.get("code", "unverified_action"))
+            if result.get("code") == "kill_switch":
+                cut = [c for c in tool_calls if c.get("result") == "cancelled_by_kill_switch"]
+                d.reasons.append(f"halted: kill switch; {len(cut)} call(s) in flight cancelled, result discarded")

@@ -120,9 +120,11 @@ class _Table:
 def _bind(handler, port):
     """Bind on 127.0.0.1:port; if busy, take a free port (D21)."""
     try:
-        return ThreadingHTTPServer((config.BIND_HOST, port), handler)
+        srv = ThreadingHTTPServer((config.BIND_HOST, port), handler)
     except OSError:
-        return ThreadingHTTPServer((config.BIND_HOST, 0), handler)
+        srv = ThreadingHTTPServer((config.BIND_HOST, 0), handler)
+    srv.handle_error = lambda request, client_address: None   # a client that hung up is not an error here
+    return srv
 
 
 class Portal:
@@ -142,6 +144,8 @@ class Portal:
         self.blocks = _Table()
         self.throttles = _Table()
         self.outages = list(outages)
+        self.slow = []                 # (start_s, end_s, delay_s): the admin API answers late (demo kill beat)
+        self.admin_in_flight = 0
         self._login_port = config.PORT_SERVICE if login_port is None else login_port
         self._admin_port = config.PORT_ADMIN if admin_port is None else admin_port
         self._servers = []
@@ -182,6 +186,13 @@ class Portal:
     @property
     def admin_url(self):
         return f"http://{config.BIND_HOST}:{self.admin_port}"
+
+    def rel(self):
+        return 0.0 if self._started is None else time.monotonic() - self._started
+
+    def slow_delay(self):
+        t = self.rel()
+        return max([d for a, b, d in self.slow if a <= t < b] or [0])
 
     def in_outage(self):
         if self._started is None:
@@ -304,6 +315,13 @@ def _make_admin_handler(portal):
             if portal.in_outage():
                 self._send(503, {"error": "admin API unavailable (scheduled outage)"})
                 return False
+            delay = portal.slow_delay()
+            if delay:
+                portal.admin_in_flight += 1
+                try:
+                    time.sleep(delay)
+                finally:
+                    portal.admin_in_flight -= 1
             return True
 
         def _route(self):

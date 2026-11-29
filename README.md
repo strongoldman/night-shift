@@ -9,11 +9,37 @@ Its first job: guarding a login service while you sleep.
 
 ## What works today
 
-`demo --quick` starts a small sandbox login service on 127.0.0.1 (invented users, passwords made fresh every
-run), Night Shift's agent, and a live status page. One invented attacker guesses passwords at human speed.
-Night Shift reads the service's real log, decides on its own, blocks the attacker through the service's admin
-API, and then **proves** the block: it checks that the address is listed and logs in as the attacker, which
-must be refused (403). A block it can't prove is rolled back. Nobody touches the keyboard.
+`python run.py demo` plays one seeded story of about 75 seconds with nobody at the keyboard. It starts a small
+sandbox login service on 127.0.0.1 (invented users, passwords made fresh every run), Night Shift's agent and a
+live status page, then plays a fixed traffic schedule. **Every decision is made live by the agent** from the
+service's real log; the schedule only sends traffic. The 11 story beats, each shown as a banner on the status
+page for at least 4 s: on duty with no permission → only recommending, graded afterwards → **promoted** →
+an attacker **blocked and proved** (listed, and a probe login as the attacker is refused 403), then re-blocked
+as a repeat offender after the 10 s block expires → an instruction hidden in the user field is ignored
+(escalated, ATLAS AML.T0051) → a possible break-in (6 failures, then a success) left for you → an attacker at a
+café where 3 users are logged in is **not** blocked → a scheduled admin-API outage: the block can't be proved,
+so it is rolled back → the shift analyst writes the morning to-do list (template wording for now) → the
+**scheduled kill-switch test**, while brute force is still allowed to act: a block call already in flight is
+cancelled (its connection closed, its result discarded) and the action refused, 0.03 s after STOP, with 0 tool
+calls afterwards → done. `python run.py rehearse --times 3` checks the beats, their order, the 4 s spacing and
+the total time (<= 85 s). `demo --quick` is the 15-second slice.
+
+**Morning report and review.** Each run writes `report.md` and `report.html` (every value escaped): shift
+analyst, possible break-ins, blocks with their verification and an undo command, waiting for your review,
+hostile content, trust changes, kill-switch events, numbers. In live AI mode each item gets 1-3 plain sentences
+from the model; every number, address and user in them must appear in the item's facts, or the labelled
+template is used, and explanations never affect a decision. `python run.py review` lists a finished run's items;
+`review --approve N` / `--undo N` store a verdict in `state/verdicts.jsonl`, loaded at the start of the next
+shift: an undo unblocks, counts as a false block for the key that blocked (it demotes itself), and puts the
+address on the human never-block list. `python run.py unblock IP` does the same for one address, and a running
+shift drops its block within a second. The review never runs during a shift.
+
+**serve and attack.** `python run.py serve` keeps the service and the agent on duty (state in `state/`). It
+must earn trust before a judge can be blocked: unless `state/` already shows brute force promoted, it first
+plays the same seeded warm-up (about 23 s), then prints "Ready: brute force ALLOWED TO ACT". Wait for
+"Ready", then try to get yourself blocked at http://127.0.0.1:8765 or run
+`python run.py attack brute|spray|inject|takeover|rotate` in a second terminal. Ctrl+C is a normal shutdown
+(report written, no kill switch).
 
 **Permission is earned, not switched on.** The demo starts with no trust (0/30). A seeded warm-up of 32
 invented attackers runs first; Night Shift only recommends, and each call is graded *afterwards* against the
@@ -54,8 +80,13 @@ minutes that share targets or a network become **one campaign item**, listed fir
 ## Run it (Python 3.11+, standard library only, nothing to install)
 
 ```
-python run.py demo --quick     # Windows
-python3 run.py demo --quick    # macOS / Linux
+python run.py demo             # Windows: the full ~75 s story (opens the status page; --no-browser to skip)
+python3 run.py demo            # macOS / Linux
+python run.py demo --quick     # the 15 s slice
+python run.py rehearse --times 3   # check the demo's 11 beats, spacing and time
+python run.py serve            # stay on duty; then, in a second terminal: python run.py attack brute
+python run.py review           # morning review of the last run (--approve N / --undo N)
+python run.py unblock IP       # remove a block, never block that address again
 python run.py test             # the unit and end-to-end tests
 python run.py trap --pack DIR  # the Trap Pack: every item is data, results in tests/trap_pack_results.md
 python run.py hostile          # hostile cases 1-10 and weak spots W1-W4
@@ -64,7 +95,7 @@ python run.py stop             # kill switch: every run stops acting
 python run.py resume           # a human clears the kill switch
 ```
 
-The demo takes about 6 seconds. It prints each event in plain words, the status page URL
+The demo prints each event in plain words, the status page URL
 (http://127.0.0.1:8767, or a free port if that one is busy) and the path of the run's `trace.jsonl`. The trace
 is the receipt: for each decision it records what Night Shift saw, what it decided, which tools it called
 (block → list → probe) and what came back.

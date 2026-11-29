@@ -9,7 +9,13 @@ commands:
   test     run the unit tests
   check    required files present, no secrets in tracked or staged files
   stop     kill switch: write state/STOP (every run halts its actions)
-  demo --quick [--no-browser]   the phase-1 slice: an attacker is blocked unattended and verified
+  demo [--seed N] [--no-browser]   the full ~75 s story: earn trust, block, prove it, kill switch (no keyboard)
+  demo --quick   the short slice: an attacker is blocked unattended and verified
+  serve    keep the service and the agent on duty (earns trust first, then prints Ready; Ctrl+C stops)
+  attack brute|spray|inject|takeover|rotate   attack a running serve from a second terminal
+  agent --run DIR --login URL --admin URL   process mode (a drill can kill it hard; it always recovers)
+  drill restart   kill the agent hard mid-attack and restart it: 0 lost, 0 duplicates, no re-applied blocks
+  rehearse [--times 3]   run the demo and check its 11 story beats, their order, spacing and total time
   trap --pack DIR   run the Trap Pack (every item is data), write tests/trap_pack_results.md
   hostile  the 10 hostile cases plus weak spots W1-W4 (cases 11-14), each in a temp folder
   ai-check one real OpenRouter call (needs the key in .env); prints mode, model, result, never the key
@@ -53,10 +59,27 @@ def cmd_resume(root, args):
     return resume(root, run)
 
 
+def _seed(args):
+    if "--seed" in args:
+        i = args.index("--seed")
+        if i + 1 < len(args) and args[i + 1].isdigit():
+            return int(args[i + 1])
+    return 7
+
+
 def cmd_demo(root, args):
-    from nightshift.demo import run_quick
-    s = run_quick(root)  # phase 1 never opens a browser; it prints the status URL
-    return 0 if s and s["blocks"] else 1
+    if "--quick" in args:
+        from nightshift.demo import run_quick
+        s = run_quick(root, seed=_seed(args))
+        return 0 if s and s["blocks"] else 1
+    from nightshift.show import run_full, check_run
+    r = run_full(root, seed=_seed(args), no_browser="--no-browser" in args)
+    return 0 if r and not check_run(r) else 1
+
+
+def cmd_rehearse(root, args):
+    from nightshift.show import cmd_rehearse as r
+    return r(root, args)
 
 
 def cmd_trap(root, args):
@@ -84,7 +107,33 @@ def cmd_unblock(root, args):
     return u(root, args)
 
 
-COMMANDS = {"review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+def cmd_serve(root, args):
+    from nightshift.chain import LockedError
+    from nightshift.serve import run_serve
+    try:
+        run_serve(root)
+    except LockedError as e:
+        print(str(e))
+        return 2
+    return 0
+
+
+def cmd_attack(root, args):
+    from nightshift.serve import cmd_attack as a
+    return a(root, args)
+
+
+def cmd_agent(root, args):
+    from nightshift.drill import cmd_agent as a
+    return a(root, args)
+
+
+def cmd_drill(root, args):
+    from nightshift.drill import cmd_drill as d
+    return d(root, args)
+
+
+COMMANDS = {"agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

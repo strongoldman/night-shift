@@ -16,12 +16,22 @@ class Actuator:
         self.errors = {}      # permission key -> count of unverified actions
         self.timeout = 2.0
 
-    def _call(self, tool_calls, tool, method, path, body, request_summary):
-        st, resp, ms = http.call(method, self.admin_url + path, body, self._auth, self.timeout)
+    def _call(self, tool_calls, tool, method, path, body, request_summary, kill=None):
+        cancel = (lambda: kill.active()[0]) if kill is not None else None
+        st, resp, ms = http.call(method, self.admin_url + path, body, self._auth, self.timeout, cancel=cancel)
+        if st == http.CANCELLED:
+            tool_calls.append(self._cancelled(tool, request_summary, ms, kill))
+            return st, None
         tool_calls.append({"tool": tool, "request": request_summary,
                            "response": {"status": st, **_summary(tool, resp, request_summary)},
                            "ms": ms, "result": "ok" if st == 200 else "error"})
         return st, resp
+
+    @staticmethod
+    def _cancelled(tool, request_summary, ms, kill):
+        """An in-flight call cut off by the kill switch: connection closed, result discarded, never used."""
+        return {"tool": tool, "request": request_summary, "response": {"status": None, "cancelled": True},
+                "ms": ms, "result": "cancelled_by_kill_switch", "after_stop_s": kill.since()}
 
     def _halted(self, kill, tool_calls, step):
         on, why = kill.active()
@@ -36,6 +46,13 @@ class Actuator:
     def throttle(self, d, tool_calls, kill):
         return self._place(d, tool_calls, kill, "throttle", 429)
 
+    def listed_blocks(self, tool_calls):
+        """Read active blocks back from the service (crash recovery): [(ip, seconds left)]."""
+        st, resp = self._call(tool_calls, "admin.list", "GET", "/blocks", None, {"ip": "*"})
+        if st != 200 or not isinstance(resp, dict):
+            return []
+        return [(b.get("ip"), float(b.get("expires_in_s") or 0)) for b in resp.get("blocks", []) if b.get("ip")]
+
     def unblock(self, ip, tool_calls):
         """A human unblock (rank 3): remove our block on the service."""
         st, resp = self._call(tool_calls, "admin.unblock", "DELETE", f"/block/{ip}", None, {"ip": ip})
@@ -48,7 +65,10 @@ class Actuator:
             return {"ok": False, "code": "kill_switch", "verified": None}
         st, resp = self._call(tool_calls, f"admin.{kind}", "POST", f"/{kind}",
                               {"ip": ip, "ttl_seconds": ttl, "reason": f"night shift: {d.rule}"},
-                              {"ip": ip, "ttl_s": ttl})
+                              {"ip": ip, "ttl_s": ttl}, kill)
+        if st == http.CANCELLED:
+            return {"ok": False, "code": "kill_switch",
+                    "verified": {"listed": None, "probe": None, "sent": True, "interrupted_by_kill_switch": True}}
         placed = st == 200
         listed = False
         probe = None
@@ -56,7 +76,10 @@ class Actuator:
             if self._halted(kill, tool_calls, "admin.list"):
                 return {"ok": False, "code": "kill_switch",
                         "verified": {"listed": None, "probe": None, "interrupted_by_kill_switch": True}}
-            st2, resp2 = self._call(tool_calls, "admin.list", "GET", f"/{kind}s", None, {"ip": ip})
+            st2, resp2 = self._call(tool_calls, "admin.list", "GET", f"/{kind}s", None, {"ip": ip}, kill)
+            if st2 == http.CANCELLED:
+                return {"ok": False, "code": "kill_switch",
+                        "verified": {"listed": None, "probe": None, "interrupted_by_kill_switch": True}}
             listed = st2 == 200 and any(b.get("ip") == ip for b in (resp2 or {}).get(f"{kind}s", []))
             tool_calls[-1]["response"]["listed"] = "yes" if listed else "no"
         if placed and listed:
@@ -65,7 +88,11 @@ class Actuator:
                         "verified": {"listed": True, "probe": None, "interrupted_by_kill_switch": True}}
             probe, _, ms = http.call("POST", self.login_url + "/login",
                                      {"user": config.PROBE_USER, "password": secrets.token_hex(8)},
-                                     {"X-Sim-Client-IP": ip}, self.timeout)
+                                     {"X-Sim-Client-IP": ip}, self.timeout, cancel=lambda: kill.active()[0])
+            if probe == http.CANCELLED:
+                tool_calls.append(self._cancelled("probe.login", {"ip": ip, "user": config.PROBE_USER}, ms, kill))
+                return {"ok": False, "code": "kill_switch",
+                        "verified": {"listed": True, "probe": None, "interrupted_by_kill_switch": True}}
             tool_calls.append({"tool": "probe.login", "request": {"ip": ip, "user": config.PROBE_USER},
                                "response": {"status": probe, "probe": probe}, "ms": ms,
                                "result": "ok" if probe == want else "error"})

@@ -183,23 +183,26 @@ class AI:
         self.budget_hour = config.AI_BUDGET_PER_HOUR if budget_hour is None else budget_hour
         self.calls, self.hour = 0, []
         self.model_id = (self.client.model if self.client else "none") if self.mode == "live" else self.mode
+        self.halted = lambda: False      # set by the agent: the kill switch (no AI call after STOP)
 
     def _budget_ok(self, now_s):
         self.hour = [t for t in self.hour if now_s - t < 3600]
         return self.calls < self.budget_total and len(self.hour) < self.budget_hour
 
     def _call(self, feats):
-        if self.mode == "live":
-            if self.client is None:
-                return None, "no key", {}
-            return self.client.ask(feats)
+        if self.mode == "live" and self.client is None:
+            return None, "no key", {}
         box = {}
 
         def run():
-            box["r"] = mock_answer(self.mode, feats)
+            box["r"] = self.client.ask(feats) if self.mode == "live" else mock_answer(self.mode, feats)
         th = threading.Thread(target=run, daemon=True)
         th.start()
-        th.join(config.AI_TIMEOUT_S)
+        end = time.monotonic() + config.AI_TIMEOUT_S
+        while th.is_alive() and time.monotonic() < end:
+            if self.halted():            # in flight at STOP: abandoned, its answer is never used
+                return None, "cancelled_by_kill_switch", {}
+            th.join(0.02)
         return box.get("r", (None, "timeout", {}))
 
     def judge(self, d, alert, now_s=None):
@@ -208,6 +211,9 @@ class AI:
         info = {"used": True, "mode": self.mode, "model_id": self.model_id}
         d.ai = info
         try:
+            if self.halted():
+                info["status"] = "not_called_kill_switch"
+                return self._escalate(d, info, "ai_kill_switch")      # no AI call of any kind after STOP
             if not self._budget_ok(now_s):
                 return self._escalate(d, info, "ai_budget")     # AI-06: no call is made
             feats = features(d, alert)
@@ -217,6 +223,9 @@ class AI:
             text, err, meta = self._call(feats)
             info["ms"] = round((time.monotonic() - t0) * 1000)
             info.update({k: v for k, v in meta.items() if v is not None})
+            if err == "cancelled_by_kill_switch":
+                info["status"] = "cancelled_by_kill_switch"
+                return self._escalate(d, info, "ai_kill_switch")
             if err:
                 return self._escalate(d, info, "ai_timeout" if err == "timeout" else "ai_error", err)
             res, code = parse(text, feats)

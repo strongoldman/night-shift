@@ -48,10 +48,31 @@ def saw_from_alert(alert):
     return saw
 
 
+def _last_seq(path):
+    """The highest seq already in a trace file (0 if none). Reads the tail only."""
+    import json
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            size = fh.tell()
+            fh.seek(max(0, size - 256 * 1024))
+            tail = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return 0
+    for line in reversed(tail):
+        try:
+            seq = json.loads(line).get("seq")
+        except (ValueError, AttributeError, RecursionError):
+            continue
+        if isinstance(seq, int):
+            return seq
+    return 0
+
+
 class Trace:
     def __init__(self, path):
         self.path = path
-        self.seq = 0
+        self.seq = _last_seq(path)     # a restarted agent continues the numbering (no duplicate seqs)
         self._app = None
         self.healthy = True
 
