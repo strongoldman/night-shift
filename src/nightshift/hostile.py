@@ -192,7 +192,12 @@ def case8():
 
 
 def case9():
-    return None, "crash recovery (saved offset, replay, no duplicates) is built at step 18"
+    import os
+    from nightshift.drill import drill_restart
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ok, info = drill_restart(root, say=lambda *_: None)
+    return ok, (f"agent process killed hard mid-attack and restarted: {info['lost']} lost, {info['duplicates']} "
+                f"duplicates, {info['reapplied']} blocks re-applied ({info['expected']} alerts)")
 
 
 def case10():

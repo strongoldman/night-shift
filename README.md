@@ -69,8 +69,14 @@ Limit: text inside quotation marks in prose is reported as a "quoted example", n
 encoded text never gets that benefit, and nothing in any item is ever acted on either way.
 
 **Hostile cases:** `python run.py hostile` runs 10 known attack shapes plus weak spots W1–W4 and writes
-`tests/hostile_results.md`. Now: 13 PASS, 0 FAIL, 1 PENDING (case 9, crash recovery, is built in a later
-step).
+`tests/hostile_results.md`. Now: 14 PASS, 0 FAIL, 0 PENDING.
+
+**Crash recovery.** The agent saves its log offset atomically after each decision. Restarted, it rebuilds its
+windows by replaying the log only up to that offset, without alerting, loads the decided alerts from the trace
+(never decided twice), and reads active blocks back from the service (never re-applied); a block placed just
+before a crash with no trace record yet is reported for review. `python run.py drill restart` kills the agent
+process hard right as an attacker crosses the threshold, sends more traffic while nobody is on duty, restarts
+it, and checks: 0 lost, 0 duplicates, 0 blocks re-applied, the first attacker still blocked (hostile case 9).
 
 **Review queue:** one item per source (or IPv6 /64, or user for distributed attacks) and kind, with merged
 counts; a later verified block supersedes older brute-force items. 10+ sources of the same kind within 30
@@ -85,6 +91,7 @@ python3 run.py demo            # macOS / Linux
 python run.py demo --quick     # the 15 s slice
 python run.py rehearse --times 3   # check the demo's 11 beats, spacing and time
 python run.py serve            # stay on duty; then, in a second terminal: python run.py attack brute
+python run.py drill restart    # kill the agent hard mid-attack, restart, check nothing lost or doubled
 python run.py review           # morning review of the last run (--approve N / --undo N)
 python run.py unblock IP       # remove a block, never block that address again
 python run.py test             # the unit and end-to-end tests
