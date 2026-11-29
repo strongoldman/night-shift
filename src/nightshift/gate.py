@@ -263,6 +263,7 @@ class Gate:
         record = {
             "alert_id": d.alert_id, "type": d.alert_type, "rule": d.rule, "source": d.source,
             "confidence": d.confidence, "would_do": d.would_do, "final_action": d.final_action,
+            "key": d.permission_key or None,
             "permission": f"{d.permission_key}: {d.permission_state}" if d.permission_key else None,
             "refusal": d.refusal, "priority": d.priority, "verified": d.verified, "tags": d.tags,
             "reasons": d.reasons, "underlying": d.underlying, "gate_steps": d.gate_steps, "ai": d.ai, "ttl_s": d.ttl_s,

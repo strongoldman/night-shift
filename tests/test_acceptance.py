@@ -31,8 +31,9 @@ class AcceptanceTest(unittest.TestCase):
         first403 = codes.index(403)
         self.assertTrue(9 <= first403 <= 12, codes)
         self.assertTrue(all(c == 401 for c in codes[:first403]))
-        blocks = [r for r in recs if r.get("final_action") == "block"]
+        blocks = [r for r in recs if r.get("final_action") == "block" and r.get("source") == "203.0.113.140"]
         self.assertEqual(len(blocks), 1)
+        self.assertEqual(s["trust"], "ALLOWED TO ACT")      # earned during the warm-up, graded afterwards
         b = blocks[0]
         self.assertEqual(b["verified"], {"listed": True, "probe": 403})            # TRC-01
         self.assertEqual([c["tool"] for c in b["tool_calls"]], ["admin.block", "admin.list", "probe.login"])

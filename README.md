@@ -15,7 +15,15 @@ Night Shift reads the service's real log, decides on its own, blocks the attacke
 API, and then **proves** the block: it checks that the address is listed and logs in as the attacker, which
 must be refused (403). A block it can't prove is rolled back. Nobody touches the keyboard.
 
-In this early version, permission to act on brute force is switched on by hand. Earning it is a later step.
+**Permission is earned, not switched on.** The demo starts with no trust (0/30). A seeded warm-up of 32
+invented attackers runs first; Night Shift only recommends, and each call is graded *afterwards* against the
+traffic generator's answer key (in real use: your morning reviews). After 30 correct recommendations at
+>= 95% precision with 0 false blocks, brute force is PROMOTED; a false block, precision under 90%, an error
+rate over 5% or an injection slip demotes it and resets the count. Each decision-maker earns trust on its own
+key (AI decisions use `ai:<type>`). Never-act types (injection, break-ins, distributed attacks...) can't be
+promoted by config, env, state or data. A hand-edited or corrupt trust file means a safe start (all shadow).
+Unsafe settings (for example `NIGHTSHIFT_MAX_BLOCKS_PER_HOUR=1000`) put the run in recommend-only mode, with
+the reason on screen and in status. A second copy on the same folder refuses to run.
 
 Also working: input checks that flag hidden instructions in any field (they never steer a decision), every
 detection rule (brute force, password spray, distributed and IPv6-rotation attacks, typos from known

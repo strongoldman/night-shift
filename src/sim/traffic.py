@@ -37,3 +37,40 @@ def attacker(portal, ip="203.0.113.140", user="admin", tries=16, gap=0.3, seed=7
                 break
         time.sleep(gap)
     return codes
+
+
+def warmup_attackers(n=32, seed=7):
+    """The seeded warm-up attackers (documentation ranges only). The oracle's answer key is this list."""
+    rng = random.Random(seed * 1000 + n)
+    ips = [f"203.0.113.{i}" for i in range(1, 100)]
+    rng.shuffle(ips)
+    return ips[:n]
+
+
+def warmup(portal, ips, tries=12, gap=0.1, parallel=5, seed=7, say=print, on_attacker_done=None):
+    """Fast warm-up (SPEC §17): about 32 brute-force attackers, 5 at once, ~12 tries each, 0.1 s apart."""
+    import threading
+    users = ["admin", "root", "backup", "deploy", "oracle", "test"]
+    sem = threading.Semaphore(parallel)
+    threads = []
+
+    def one(k, ip):
+        with sem:
+            rng = random.Random(seed * 7919 + k)
+            user = users[k % len(users)]
+            for _ in range(tries):
+                guess = "".join(rng.choice("abcdefgh0123456789") for _ in range(8))
+                st = http.login(portal.login_url, user, guess, ip, "python-requests/2.32")
+                if st == 403:
+                    break
+                time.sleep(gap)
+            if on_attacker_done:
+                on_attacker_done(ip)
+
+    for k, ip in enumerate(ips):
+        t = threading.Thread(target=one, args=(k, ip), daemon=True)
+        t.start()
+        threads.append(t)
+        time.sleep(gap / 2)
+    for t in threads:
+        t.join(timeout=60)

@@ -1,7 +1,8 @@
 """`run.py demo --quick`: portal + tailer + builder + rules + gate + actuator, wired together, unattended.
 
-Phase 1 slice: permission is switched on for brute force (static switch; earned autonomy replaces it at step
-14). Every decision is made live by the agent from the real log the service writes.
+Earned autonomy (step 14): the run starts with no trust. A seeded warm-up of attackers is graded by the oracle
+AFTER each decision; once brute force is promoted, the human-speed attacker is blocked and verified. Every
+decision is made live by the agent from the real log the service writes. Trust lives in the run folder only.
 """
 import os
 import time
@@ -10,7 +11,7 @@ from datetime import datetime, timezone
 from nightshift import config
 from nightshift.actuator import Actuator
 from nightshift.engine import Agent
-from nightshift.gate import StaticPermissions
+from nightshift.trust import Oracle, Trust
 from nightshift.killswitch import global_stop_path
 
 
@@ -44,7 +45,7 @@ def new_run_dir(root, prefix):
 
 
 def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, say=print, attacker_tries=16,
-              status_port=None, during=None):
+              status_port=None, during=None, seed=7, oracle_on=True, warmup_n=32):
     from sim.portal import Portal
     from sim import traffic
 
@@ -56,10 +57,19 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
     portal = Portal(run_dir, login_port=login_port, admin_port=admin_port, outages=outages).start()
     actuator = Actuator(portal.admin_url, portal.login_url, portal.token)
     from nightshift.status import StatusServer, StatusWriter
-    perms = StaticPermissions({"brute_force"})
     holder = {}
+    perms = Trust(None, on_change=lambda k, what, why: (say(f"{what}: {k.replace('_', ' ')} ({why})"),
+                                                         holder.get("writer") and holder["writer"].story(
+                                                             "Earned the right to block")))
+    oracle = Oracle(traffic.warmup_attackers(warmup_n, seed) + ["203.0.113.140"], enabled=oracle_on)
 
     def on_decision(r):
+        g = oracle.apply(perms, r)
+        if g and g != "neutral" and r.get("key"):
+            say(f"answer key checked (after the decision): {g}, {perms.state(r['key'])}")
+            if r.get("refusal") == "only_recommending" and holder.get("writer"):
+                holder["writer"].story(f"Only recommending: every call is graded afterwards "
+                                       f"({perms.state(r['key']).split('(')[-1].rstrip(')')})")
         say(plain(r))
         w = holder.get("writer")
         if w and r.get("final_action") == "block":
@@ -71,7 +81,7 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
                   ttl_s=config.DEMO_BLOCK_TTL_S, on_decision=on_decision)
     perms = agent.authority
     writer = holder["writer"] = StatusWriter(agent, run_dir, perms)
-    writer.story("On duty: brute force is allowed to act")
+    writer.story("On duty, with no permission to act yet")
     server = StatusServer(run_dir, status_port).start()
     t0 = time.monotonic()
     try:
@@ -81,10 +91,14 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
         if agent.authority.recommend_only:
             say("Config unsafe, so recommend-only: " + "; ".join(agent.authority.unsafe))
         else:
-            say("Permission: brute force ALLOWED TO ACT (phase-1 switch)")
+            say("Demo starts with no trust: every key only recommending (0/30); trust lives in this run folder")
         agent.start(0.1)
         writer.start()
         traffic.normal_logins(portal, n=5, say=say)
+        if warmup_n:
+            say(f"Warm-up: {warmup_n} attackers, 5 at once (graded afterwards by the traffic generator's answer key)")
+            traffic.warmup(portal, traffic.warmup_attackers(warmup_n, seed), seed=seed, say=say)
+            time.sleep(0.6)
         codes = traffic.attacker(portal, tries=attacker_tries, say=say)
         time.sleep(0.5)
         if during:
@@ -95,7 +109,9 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
         server.stop()
         portal.stop()
     blocks = [r for r in agent.decisions if r.get("final_action") == "block"]
-    summary = {"run_dir": run_dir, "codes": codes, "blocks": len(blocks), "decisions": len(agent.decisions),
+    summary = {"trust": perms.state("brute_force"), "would_do": [(r.get("source"), r.get("would_do"))
+                                                                   for r in agent.decisions],
+               "run_dir": run_dir, "codes": codes, "blocks": len(blocks), "decisions": len(agent.decisions),
                "errors": dict(actuator.errors), "seconds": round(time.monotonic() - t0, 1),
                "token": portal.token, "passwords": dict(portal.passwords)}
     say(f"Done in {summary['seconds']} s: {summary['decisions']} decisions, {summary['blocks']} verified "
