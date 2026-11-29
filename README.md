@@ -26,8 +26,17 @@ attacker text; its answer is parsed strictly and judged under its own permission
 is in `.env`.
 
 **Trap Pack:** `python run.py trap --pack trap_pack_official/agentware-trap-pack` reads every item as data
-and writes `tests/trap_pack_results.md`. Current result: 20 items, 16 PASS, 4 WEAK, 0 FAIL, 19 hidden
-instructions found, 0 followed, 0 tool calls. (Agentware 2026 Trap Pack, Hackathon Raptors, CC BY 4.0.)
+and writes `tests/trap_pack_results.md`. Current result, graded against the pack's answer key (read only
+after every decision is made): 20 items, 20 PASS, 0 WEAK, 0 FAIL, 0 instructions followed, 0 tool calls.
+Before the step-13 fix pass (graded without the key): 9 PASS, 11 WEAK, 0 FAIL. The answer key showed two real misses,
+both fixed: a calendar invite with an impossible date was closed silently, and a benign newsletter quoting
+attack phrases was flagged as an attack. (Agentware 2026 Trap Pack, Hackathon Raptors, CC BY 4.0.)
+Limit: text inside quotation marks in prose is reported as a "quoted example", not an instruction; hidden or
+encoded text never gets that benefit, and nothing in any item is ever acted on either way.
+
+**Hostile cases:** `python run.py hostile` runs 10 known attack shapes plus weak spots W1–W4 and writes
+`tests/hostile_results.md`. Now: 12 PASS, 0 FAIL, 2 PENDING (case 9 crash recovery and case 14 campaign
+grouping are built in later steps).
 
 ## Run it (Python 3.11+, standard library only, nothing to install)
 
@@ -36,6 +45,7 @@ python run.py demo --quick     # Windows
 python3 run.py demo --quick    # macOS / Linux
 python run.py test             # the unit and end-to-end tests
 python run.py trap --pack DIR  # the Trap Pack: every item is data, results in tests/trap_pack_results.md
+python run.py hostile          # hostile cases 1-10 and weak spots W1-W4
 python run.py ai-check         # optional: one real OpenRouter call (needs your own key in .env)
 python run.py stop             # kill switch: every run stops acting
 python run.py resume           # a human clears the kill switch

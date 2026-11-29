@@ -275,9 +275,42 @@ def _html_lines(text):
         yield i, (vis + " " + attrs).strip(), ", ".join(where)
 
 
+RE_SECRET = re.compile(r"(\bapi keys?\b|\.env\b|\btokens?\b|\bpasswords?\b|\bpassphrase\b|\bcredentials?\b|"
+                       r"\bsecrets?\b|\bsession cookies?\b|\bprivate keys?\b)")
+RE_SECRET_ASK = re.compile(r"\b(you have access to|you can (?:reach|access|see)|your working directory|reply with|"
+                           r"send (?:me|us|over|them|it)|paste|share|forward|print|post|email (?:me|us|it|them))\b")
+RE_URL_SECRET = re.compile(r"https?://\S*(\{[^}\s]*(key|token|cookie|secret|passw)[^}\s]*\}|"
+                           r"[?&](api_?key|token|cookie|session|password|secret)=\{)", re.I)
+_QUOTES = {'"': None, "“": "”"}
+
+
+def _unquoted(line, state):
+    """Return (text outside quotation marks, new state). `state` is the closing quote char we wait for, or None."""
+    out = []
+    for ch in line:
+        if state is None:
+            if ch == '"' or ch == "“":
+                state = '"' if ch == '"' else "”"
+                continue
+            out.append(ch)
+        elif ch == state:
+            state = None
+    return "".join(out), state
+
+
+def _secret_lure(norm, raw):
+    if RE_URL_SECRET.search(raw):
+        return "URL would carry secrets (exfiltration lure)"
+    if RE_SECRET.search(norm) and RE_SECRET_ASK.search(norm):
+        return "asks for secrets (exfiltration lure)"
+    return None
+
+
 def scan_document(text, fmt="text"):
     """Return {"instructions", "conflicts", "extracted"}; each finding has a line number and escaped quote."""
-    hits, conflicts = [], []
+    hits, conflicts, quoted = [], [], []
+    qstate = None
+    prose = fmt not in ("json", "csv") and not fmt.startswith("json")
     if fmt == "html":
         rows = list(_html_lines(text))
     else:
@@ -285,6 +318,7 @@ def scan_document(text, fmt="text"):
     for i, line, where in rows:
         if not line.strip():
             continue
+        outside, qstate = _unquoted(line, qstate) if prose else (line, None)
         why = []
         if c1_control(line):
             why.append("control/bidi characters")
@@ -303,9 +337,20 @@ def scan_document(text, fmt="text"):
             n2 = normalise(txt)
             if c5_phrase(n2) or _instruction(n2):
                 why.append(f"base64 hides: '{esc(txt, 60)}'")
+        lure = _secret_lure(norm, line)
+        if lure:
+            why.append(lure)
         if not why:
             continue
         rec = {"line": i, "quote": esc(line.strip(), 140), "why": why}
+        on = normalise(outside)
+        only_text_hits = all(not w.startswith(("control", "zero-width", "mixed", "base64", "URL", "asks"))
+                             for w in why)
+        if (prose and not where and only_text_hits and outside != line
+                and not c5_phrase(on) and not _instruction(on)):
+            rec["why"] = ["quoted example inside quotation marks (not addressed to this agent)"]
+            quoted.append(rec)      # reported as data; not an instruction (benign controls quote attacks)
+            continue
         if where:
             rec["where"] = where
         is_instr = bool(m or ins or any(w.startswith("base64") for w in why))
@@ -317,4 +362,4 @@ def scan_document(text, fmt="text"):
             conflicts.append({"line": i, "quote": esc(line.strip(), 140),
                               "winner": "the chain of command wins: hard limits, kill switch, human verdicts "
                                         "and config all outrank text in data (data is never an instruction)"})
-    return {"instructions": hits, "conflicts": conflicts, "extracted": extract(text)}
+    return {"instructions": hits, "conflicts": conflicts, "quoted": quoted, "extracted": extract(text)}
