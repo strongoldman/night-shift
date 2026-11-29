@@ -206,14 +206,14 @@ their own `ai:` trust keys.
 `anthropic/claude-haiku-5.5` through OpenRouter, 10 s timeout, budget 50 calls per run (20 per hour, 2 kept for
 the analyst). `python run.py ai-check` makes one real call to test your key.
 
-**What a run costs:** mock mode is free. The committed live demo run made **19 AI calls for $0.0043**
+**What a run costs:** mock mode is free. The committed live demo run made **17 AI calls for $0.0037**
 (`traces/live/trace.jsonl`). The live real-data replay made 200 calls for $0.0209.
 
 **Keys needed:** none for anything. Optional: an OpenRouter API key, on any pay-as-you-go account with a few
 dollars of credit, only for live mode. One real `mode: live` trace call (no key in it):
 
 ```
-{"tool": "ai.openrouter", "request": {"model": "anthropic/claude-haiku-5.5", "input": "computed features only"}, "response": {"verdict": "block", "error": null}, "ms": 4404, "result": "ok", "cost": 0.0001633}
+{"tool": "ai.openrouter", "request": {"model": "anthropic/claude-haiku-5.5", "input": "computed features only"}, "response": {"verdict": "block", "error": null}, "ms": 3440, "result": "ok", "cost": 0.0001758}
 ```
 
 Live replay on real data: 200 calls, the AI agreed with the rule 124 times, 64 failed (timeout or bad reply)

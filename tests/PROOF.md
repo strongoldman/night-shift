@@ -120,7 +120,7 @@ How to read it, honestly:
 |---|---|---|
 | Fresh clone to the finished report | `git clone https://github.com/strongoldman/night-shift` in a new temp folder, then `python run.py demo --no-browser`, timed end to end | 77.6 s |
 | Kill-switch latency shown on the demo's HALTED banner, other runs | three more `python run.py demo` runs (the clean-clone run and two `docs/status.png` runs) | 0.02 s, 0.03 s and 0.09 s |
-| Live demo AI cost | sum of every `ai.*` call's `cost` in `traces/live/trace.jsonl` | 19 calls, $0.0043 |
-| One live call (example in the README) | `traces/live/trace.jsonl`, seq 10 | 4404 ms, $0.0001633 |
+| Live demo AI cost | sum of every `ai.*` call's `cost` in `traces/live/trace.jsonl` (live run of 2026-11-29 17:49 UTC) | 17 calls, $0.0037 |
+| One live call (example in the README) | `traces/live/trace.jsonl`, seq 8 | 3440 ms, $0.0001758 |
 | Unclear (gray) share on real data | `data/real/REPORT_CARD.md`: 1,236 of 2,520 alerts | 49% |
 
