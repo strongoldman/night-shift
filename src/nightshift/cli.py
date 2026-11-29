@@ -13,6 +13,8 @@ commands:
   trap --pack DIR   run the Trap Pack (every item is data), write tests/trap_pack_results.md
   hostile  the 10 hostile cases plus weak spots W1-W4 (cases 11-14), each in a temp folder
   ai-check one real OpenRouter call (needs the key in .env); prints mode, model, result, never the key
+  review [--run NAME] [--approve N | --undo N]   morning review of a finished run (verdicts apply next shift)
+  unblock IP   remove a block and add IP to the human never-block list (the key demotes itself)
   resume   human only: clear state/STOP (or --run NAME for one run's STOP)
 """
 
@@ -72,7 +74,17 @@ def cmd_hostile(root, args):
     return h(root, args)
 
 
-COMMANDS = {"hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+def cmd_review(root, args):
+    from nightshift.review import cmd_review as r
+    return r(root, args)
+
+
+def cmd_unblock(root, args):
+    from nightshift.review import cmd_unblock as u
+    return u(root, args)
+
+
+COMMANDS = {"review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

@@ -90,6 +90,7 @@ AI_BUDGET_TOTAL = int(os.environ.get("NIGHTSHIFT_AI_BUDGET_TOTAL", "50") or 50)
 AI_BUDGET_PER_HOUR = 20
 AI_TIMEOUT_S = 10
 ANALYST_RESERVE = 2
+EXPLAIN_MAX_CALLS = 8      # live report explanations per report (W6); the rest use the template
 
 # Trust (promotion / demotion)
 PROMOTE_MIN_RECS = _env_num("PROMOTE_MIN_RECS", 30)

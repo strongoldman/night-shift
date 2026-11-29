@@ -113,10 +113,20 @@ class LiveClient:
         self._opener = urllib.request.build_opener(_NoRedirect)
 
     def ask(self, feats):
-        body = json.dumps({"model": self.model, "temperature": 0, "max_tokens": 1000, "reasoning": {"effort": "low", "exclude": True},
-                           "response_format": {"type": "json_object"},
-                           "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                                        {"role": "user", "content": json.dumps(feats)}]}).encode()
+        return self._post([{"role": "system", "content": SYSTEM_PROMPT},
+                           {"role": "user", "content": json.dumps(feats)}], json_mode=True)
+
+    def write(self, instructions, facts):
+        """Free text from a facts object (report explanations). The caller checks every number and name."""
+        return self._post([{"role": "system", "content": instructions},
+                           {"role": "user", "content": json.dumps(facts)}], json_mode=False, max_tokens=400)
+
+    def _post(self, messages, json_mode=True, max_tokens=1000):
+        payload = {"model": self.model, "temperature": 0, "max_tokens": max_tokens,
+                   "reasoning": {"effort": "low", "exclude": True}, "messages": messages}
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        body = json.dumps(payload).encode()
         req = urllib.request.Request(self.url, data=body, method="POST", headers={
             "Authorization": "Bearer " + self._key, "Content-Type": "application/json"})
         try:

@@ -36,6 +36,11 @@ class Actuator:
     def throttle(self, d, tool_calls, kill):
         return self._place(d, tool_calls, kill, "throttle", 429)
 
+    def unblock(self, ip, tool_calls):
+        """A human unblock (rank 3): remove our block on the service."""
+        st, resp = self._call(tool_calls, "admin.unblock", "DELETE", f"/block/{ip}", None, {"ip": ip})
+        return st == 200
+
     def _place(self, d, tool_calls, kill, kind, want):
         ip = d.source
         ttl = int(d.ttl_s or (config.THROTTLE_TTL_S if kind == "throttle" else config.BLOCK_TTL_S))

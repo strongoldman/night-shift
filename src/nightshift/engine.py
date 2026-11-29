@@ -6,7 +6,7 @@ import os
 import threading
 import time
 
-from nightshift import config, rules
+from nightshift import config, review, rules
 from nightshift.builder import Builder
 from nightshift.chain import Authority, InstanceLock
 from nightshift.gate import Gate
@@ -16,7 +16,7 @@ from nightshift.trace import Trace
 
 class Agent:
     def __init__(self, root, run_dir, log_path, permissions, actuator=None, ttl_s=None, on_decision=None,
-                 mode="mock", model_id="none (rules only)", ai=None):
+                 mode="mock", model_id="none (rules only)", ai=None, state_dir=None, write_report=True):
         self.root, self.run_dir = root, run_dir
         self.trace = Trace(os.path.join(run_dir, "trace.jsonl"))
         self.builder = Builder()
@@ -25,7 +25,18 @@ class Agent:
         self.actuator = actuator
         self.authority = permissions if isinstance(permissions, Authority) else Authority(permissions)
         self.lock = InstanceLock(run_dir)
-        self.gate = Gate(root, run_dir, self.trace, self.authority, actuator, self.builder)
+        # rank 3: human verdicts from earlier morning reviews, loaded at the START of the shift (never during it)
+        self.state_dir = state_dir
+        inner = getattr(self.authority, "inner", permissions)
+        never, said = review.load_for_shift(state_dir, inner) if state_dir else (set(), [])
+        self.gate = Gate(root, run_dir, self.trace, self.authority, actuator, self.builder, never_block=never)
+        for line in said:
+            self.trace.write({"type": "human_verdicts", "final_action": "escalate", "reasons": [line],
+                              "tool_calls": []})
+        self._nb_mtime = self._never_block_mtime()
+        self.write_report = write_report
+        self.report_path = None
+        self.report = None
         for w in self.authority.warnings:
             self.trace.write({"type": "config_warning", "final_action": "escalate", "reasons": [w], "tool_calls": []})
         if self.authority.recommend_only:
@@ -55,8 +66,32 @@ class Agent:
         if self.on_decision:
             self.on_decision(record)
 
+    def _never_block_mtime(self):
+        try:
+            return os.path.getmtime(os.path.join(self.state_dir, "never_block.json")) if self.state_dir else None
+        except OSError:
+            return None
+
+    def _human_unblocks(self):
+        """`run.py unblock IP` during a shift: drop our block on the service and never block it again."""
+        m = self._never_block_mtime()
+        if m == self._nb_mtime:
+            return
+        self._nb_mtime = m
+        for ip in set(review.never_block(self.state_dir)) - self.gate.never_block:
+            self.gate.never_block.add(ip)
+            calls = []
+            if self.actuator is not None and ip in self.gate.active:
+                self.actuator.unblock(ip, calls)
+                self.gate.active.pop(ip, None)
+            self.trace.write({"type": "human_unblock", "source": ip, "final_action": "escalate",
+                              "reasons": ["a human unblocked this address; it is on the never-block list"],
+                              "tool_calls": calls})
+
     def tick(self):
         with self._lock:
+            if self.state_dir:
+                self._human_unblocks()
             self.current_step = "reading the login log"
             for text, off, flags in self.tailer.poll():
                 for rec in self.reader.feed(text, off, flags):
@@ -109,3 +144,21 @@ class Agent:
                           "approvals": "none (a run never waits for a human)", "tool_calls": []})
         self.trace.close()
         self.lock.release()
+        if self.write_report:
+            self.write_morning_report()
+
+    def write_morning_report(self, analyst=None):
+        from nightshift import report
+        from nightshift.ai import AI
+        kill = []
+        on, why = self.gate.kill.active()
+        if on:
+            kill.append(f"HALTED: {why}")
+        try:
+            self.report_path, self.report = report.write(
+                self.run_dir, review.read_trace(self.run_dir), getattr(self.authority, "changes", []) or [],
+                kill, report.Explainer(self.ai if isinstance(self.ai, AI) else None), analyst)
+        except OSError as e:
+            self.report_path = None
+            self.report = {"error": type(e).__name__}
+        return self.report_path
