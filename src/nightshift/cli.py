@@ -1,4 +1,5 @@
-"""Command dispatch for run.py."""
+"""Command dispatch for run.py (SPEC §20): one function per command; errors are one plain line, never a
+stack trace (the full trace goes to out/error-<time>.log)."""
 import os
 import sys
 import unittest
@@ -52,8 +53,9 @@ def cmd_test(root, args):
     loader = unittest.TestLoader()
     suite = loader.discover(os.path.join(root, "tests"), top_level_dir=root)
     verbosity = 2 if "-v" in args else 1
-    stream = sys.stderr if verbosity > 1 else open(os.devnull, "w")
-    result = unittest.TextTestRunner(stream=stream, verbosity=verbosity).run(suite)
+    with open(os.devnull, "w") as null:
+        stream = sys.stderr if verbosity > 1 else null
+        result = unittest.TextTestRunner(stream=stream, verbosity=verbosity).run(suite)
     for kind, items in (("FAIL", result.failures), ("ERROR", result.errors)):
         for test, tb in items:
             print(f"{kind}: {test.id()}\n{tb.strip().splitlines()[-1]}")

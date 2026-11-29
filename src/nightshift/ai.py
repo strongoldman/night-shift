@@ -133,6 +133,7 @@ class LiveClient:
             with self._opener.open(req, timeout=self.timeout) as r:
                 data = json.loads(r.read(256 * 1024).decode("utf-8", "replace"))
         except urllib.error.HTTPError as e:
+            e.close()
             return None, f"http {e.code}", {}
         except (TimeoutError, OSError) as e:
             if "timed out" in str(e).lower() or isinstance(e, TimeoutError):

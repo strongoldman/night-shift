@@ -1,4 +1,4 @@
-"""Tiny HTTP client for 127.0.0.1 calls (standard library only). Never logs headers or bodies."""
+"""Tiny HTTP client for 127.0.0.1 calls (standard library only). Never logs headers or bodies (SPEC §9, §12)."""
 import http.client
 import json
 import socket
@@ -33,7 +33,8 @@ def call(method, url, body=None, headers=None, timeout=3.0, cancel=None):
         with _OPENER.open(req, timeout=timeout) as resp:
             status, raw = resp.status, resp.read(65536)
     except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read(65536) if e.fp else b""
+        with e:
+            status, raw = e.code, e.read(65536) if e.fp else b""
     except (urllib.error.URLError, socket.timeout, ConnectionError, OSError):
         return 0, None, round((time.monotonic() - t0) * 1000, 1)
     try:

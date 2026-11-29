@@ -1,4 +1,4 @@
-"""`run.py all` (quick everything, under 8 minutes) and `run.py prove` (the full proof → tests/PROOF.md).
+"""`run.py all` (quick everything, under 8 minutes) and `run.py prove` (the full proof → tests/PROOF.md; SPEC §20).
 
 Each part runs as its own `run.py` process (clean state, its own temp folders), so one part can never leak into
 another. The terminal shows one summary line per part; the full output of every part is kept in

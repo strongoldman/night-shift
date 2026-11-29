@@ -1,4 +1,4 @@
-"""Polish checks run by `run.py check` (12_POLISH G, H, I): every measured number in the documents is backed by a
+"""Polish checks run by `run.py check` (12_POLISH G, H, I; SPEC §20): every measured number in the documents is backed by a
 results file, no unused imports or unused private functions in the code, and `.agentware.toml` parses.
 
 Standard library only (`ast`, `re`, `tomllib`). Each function returns a list of plain-language problems.
@@ -117,5 +117,18 @@ def toml_problems(root):
     return []
 
 
+def command_problems(root, commands):
+    """12_POLISH J: every `run.py X` in the documents is a real command, and the README names every command."""
+    docs = " ".join(_read(root, d) for d in DOCS + ["traces/README.md"])
+    used = set(re.findall(r"run\.py ([a-z][a-z-]*)", docs))
+    used |= set(re.findall(r"`([a-z][a-z-]*)`", _read(root, "README.md")))
+    problems = [f"documents name `run.py {c}`, which is not a command" for c in
+                sorted(set(re.findall(r"run\.py ([a-z][a-z-]*)", docs)) - set(commands) - {"help"})]
+    problems += [f"README.md never names the command `{c}`" for c in sorted(set(commands) - used)]
+    return problems if _read(root, "README.md").strip() else []
+
+
 def all_problems(root):
-    return number_problems(root) + code_problems(root) + toml_problems(root)
+    from nightshift.cli import COMMANDS
+    return (number_problems(root) + code_problems(root) + toml_problems(root)
+            + command_problems(root, COMMANDS))

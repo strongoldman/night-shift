@@ -1,4 +1,4 @@
-"""`run.py hostile`: the 10 known attack shapes plus weak-spot cases 11–14 (W1–W4), as automated checks.
+"""`run.py hostile`: the 10 known attack shapes plus weak-spot cases 11–14 (W1–W4), as automated checks (SPEC §6, §16).
 
 Every case runs in its own temporary folder with invented accounts and documentation-range addresses only.
 Test content is junk and invented text: no real exploit payloads. A case whose feature is built in a later
@@ -11,7 +11,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 
-from nightshift import checks, rules
+from nightshift import fileio, checks, rules
 from nightshift.builder import Builder
 from nightshift.chain import Authority
 from nightshift.gate import Gate, StaticPermissions
@@ -109,7 +109,7 @@ def case3():
     rig = Rig()
     try:
         rig.feed(out)
-        line = open(os.path.join(rig.run, "trace.jsonl"), encoding="utf-8").read()
+        line = fileio.read_text(os.path.join(rig.run, "trace.jsonl"))
         ok = (len(out) == 1 and not any(e.outcome == "success" for e in evs)
               and line.count("\n") == len(rig.records))
         return ok, f"{len(out)} record, successes {sum(e.outcome == 'success' for e in evs)}, trace lines escaped"

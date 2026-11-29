@@ -1,4 +1,4 @@
-"""The agent loop: tail the log → read → build alerts → rules → gate (→ actuator). Runs unattended.
+"""The agent loop: tail the log → read → build alerts → rules → gate (→ actuator). Runs unattended (SPEC §1, §16).
 
 `Agent.tick()` handles everything new in the log once; `run_forever` calls it in a thread with a heartbeat.
 """

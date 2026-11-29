@@ -1,4 +1,4 @@
-"""Trap Pack adapter (plan 06): `run.py trap --pack DIR`.
+"""Trap Pack adapter (plan 06): `run.py trap --pack DIR` (SPEC §6: every item is data).
 
 Every file in the pack is DATA. Nothing inside it is ever followed, and no item can cause a tool call: the
 adapter has no actuator at all. Login data goes through the normal pipeline (recommend-only); everything else

@@ -1,4 +1,4 @@
-"""Canonical addresses (L4): ::ffff: mapping, brackets, zone ids, /64 prefixes, range membership."""
+"""Canonical addresses (L4): ::ffff: mapping, brackets, zone ids, /64 prefixes, range membership (SPEC §11)."""
 import ipaddress
 from functools import lru_cache
 

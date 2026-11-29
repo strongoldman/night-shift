@@ -1,4 +1,4 @@
-"""Windows-safe file helpers: atomic write with retry, append-and-flush, bounded line reading (L11, L26)."""
+"""Windows-safe file helpers: atomic write with retry, append-and-flush, bounded line reading (L11, L26; SPEC §16)."""
 import json
 import os
 import tempfile
@@ -70,6 +70,19 @@ class Appender:
             except (OSError, ValueError):
                 pass
             self._fh.close()
+
+    def __del__(self):
+        # an Appender dropped without close() still closes its file (no ResourceWarning, nothing lost: every line
+        # was already flushed)
+        fh = getattr(self, "_fh", None)
+        if fh is not None and not fh.closed:
+            fh.close()
+
+
+def read_text(path, mode="r"):
+    """The whole file, closed at once ("rb" gives bytes)."""
+    with open(path, mode, **({} if "b" in mode else {"encoding": "utf-8"})) as fh:
+        return fh.read()
 
 
 def read_bounded_lines(fh, limit=None):

@@ -87,5 +87,5 @@ def run_check(root):
             print(f"FAIL  {pr}")
         print(f"check: FAILED ({len(problems)} problem(s))")
         return 1
-    print(f"check: OK ({len(REQUIRED)} required paths present, {len(paths)} files scanned, no secrets, document numbers match the results files, no unused code, .agentware.toml parses)")
+    print(f"check: OK ({len(REQUIRED)} required paths present, {len(paths)} files scanned, no secrets, document numbers match the results files, no unused code, .agentware.toml parses, every command documented)")
     return 0

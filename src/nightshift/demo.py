@@ -1,4 +1,4 @@
-"""`run.py demo --quick`: portal + tailer + builder + rules + gate + actuator, wired together, unattended.
+"""`run.py demo --quick` (SPEC §17): portal + tailer + builder + rules + gate + actuator, wired together, unattended.
 
 Earned autonomy (step 14): the run starts with no trust. A seeded warm-up of attackers is graded by the oracle
 AFTER each decision; once brute force is promoted, the human-speed attacker is blocked and verified. Every

@@ -4,7 +4,7 @@ import tempfile
 import time
 import unittest
 
-from nightshift import config, report, review, rules
+from nightshift import fileio, config, report, review, rules
 from nightshift.actuator import Actuator
 from nightshift.engine import Agent
 from nightshift.trust import Trust
@@ -124,8 +124,8 @@ class ReportTest(unittest.TestCase):
     def test_script_user_is_text_and_first_lines_plain(self):
         with tempfile.TemporaryDirectory() as d:
             path, s = report.write(d, self.records(), [("brute_force", "PROMOTED", "30 graded")])
-            md = open(path, encoding="utf-8").read()
-            page = open(os.path.join(d, "report.html"), encoding="utf-8").read()
+            md = fileio.read_text(path)
+            page = fileio.read_text(os.path.join(d, "report.html"))
         self.assertNotIn("<script>", page)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
         first3 = md.splitlines()[:3]

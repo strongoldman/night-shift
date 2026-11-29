@@ -48,7 +48,7 @@ class RecoveryTest(unittest.TestCase):
         a.tick()
         a.trace.close()
         a.lock.release()
-        saved = json.load(open(a.offset_path))["offset"]
+        saved = json.loads(fileio.read_text(a.offset_path))["offset"]
         self.tries("203.0.113.71", 6)            # the crossing (10th failure) is written while nobody is on duty
         b = self.agent()
         self.assertEqual(b.recovery["replayed_to_offset"], saved)

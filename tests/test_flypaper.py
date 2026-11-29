@@ -7,6 +7,8 @@ import re
 import tempfile
 import unittest
 
+from nightshift import fileio
+
 from sim import flypaper
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +41,7 @@ class RealData(unittest.TestCase):
         with open(os.path.join(REAL, "flypaper_sample.jsonl"), encoding="utf-8") as fh:
             for line in fh:
                 self.assertEqual(sorted(json.loads(line)), ["outcome", "src_ip", "ts", "user"])
-        readme = open(os.path.join(REAL, "README.md"), encoding="utf-8").read()
+        readme = fileio.read_text(os.path.join(REAL, "README.md"))
         self.assertIn(flypaper.CREDIT, readme)
         self.assertRegex(readme, r"`[0-9a-f]{64}`")
 
@@ -59,7 +61,7 @@ class RealData(unittest.TestCase):
         out = os.path.join(tmp.name, "real")
         s = flypaper.convert([raw], out)
         self.assertEqual(s["kept"], 3)
-        text = open(os.path.join(out, "flypaper_sample.jsonl"), encoding="utf-8").read()
+        text = fileio.read_text(os.path.join(out, "flypaper_sample.jsonl"))
         self.assertNotIn("SECRET-PW", text)
         self.assertEqual(doc_only(text), [])
         rows = [json.loads(x) for x in text.splitlines()]
@@ -70,7 +72,8 @@ class RealData(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         p = os.path.join(tmp.name, "x.jsonl.gz")
-        open(p, "w").write("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 9\n")
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 9\n")
         self.assertFalse(flypaper.check_raw(p)[0])
 
 

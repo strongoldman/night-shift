@@ -1,5 +1,6 @@
-"""Console set-up: UTF-8 with errors='replace', so a piped '→' never crashes (L11), line-buffered so piped output
-(a log file, a CI job) shows each line at once, and a framed line for the one address a judge must not miss."""
+"""Console set-up (SPEC §17, §20): UTF-8 with errors='replace', so a piped '→' never crashes (L11), line-buffered
+so piped output (a log file, a CI job) shows each line at once, a framed line for the one address a judge must not
+miss, and the demo's aligned terminal voice."""
 import sys
 
 

@@ -1,4 +1,4 @@
-"""Escaping for anything that leaves the process as text (trace, report, status): escaped and truncated."""
+"""Escaping for anything that leaves the process as text (trace, report, status): escaped and truncated (SPEC §6, §14)."""
 import unicodedata
 
 from nightshift import config

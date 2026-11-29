@@ -267,6 +267,15 @@ or a deploy bot ("roll back a failing release") could earn and lose trust per de
 same kill switch and leave the same receipts. This is **described, not built**: only the login guard exists.
 (The DOM-01 check that the engine imports no login code is added in the final build phase.)
 
+## All commands
+
+`python run.py help` lists them in groups. Try it: `demo`, `demo --quick`, `rehearse`. Attack it: `serve`,
+`attack`, `trap`, `hostile`, `drill`, and `agent` (process mode, used by the drills). Real logs: `analyze`,
+`watch`, `replay-real`, `flypaper` (rebuilds `data/real/` from downloaded Flypaper files). Proof: `test`, `all`
+(test, variants, drills, score, check and one rehearse in under 8 minutes), `prove`, `score`, `variants`,
+`soak`, `check` (required files, no secrets, document numbers match the results files, no unused code),
+`ai-check`. Admin: `stop`, `resume`, `review`, `unblock`.
+
 ## 16. Repo map
 
 | Path | What |
