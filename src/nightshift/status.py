@@ -80,6 +80,7 @@ class StatusWriter:
             "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "heartbeat_epoch": a.heartbeat,
             "heartbeat_age_s": round(now - a.heartbeat, 1),
+            "config": ("recommend-only: " + "; ".join(a.authority.unsafe)) if a.authority.recommend_only else "validated",
             "halted": halted, "halt_reason": why if halted else "",
             "story": self.banner[0],
             "current_step": a.current_step,
@@ -129,6 +130,8 @@ def render(status):
              ".ok{color:#0a7d27;font-weight:700}.rec{color:#8a6d00;font-weight:700}",
              "li{margin:3px 0}h2{font-size:18px;margin:18px 0 6px}small{color:#666}",
              "</style></head><body>"]
+    if str(status.get("config", "")).startswith("recommend-only"):
+        parts.append(f"<div class='halt'>{e(status.get('config'))}</div>")
     if status.get("halted"):
         parts.append(f"<div class='halt'>HALTED: {e(status.get('halt_reason'))}</div>")
     parts.append(f"<div class='story'>{e(status.get('story'))}</div>")

@@ -1,13 +1,22 @@
 """Every threshold and setting lives here and nowhere else (SPEC §3)."""
 import os
 
+
+def _env_num(name, default, kind=int):
+    """A setting may be overridden by NIGHTSHIFT_<NAME>; start-up validation (chain.py) checks the result."""
+    raw = os.environ.get("NIGHTSHIFT_" + name, "")
+    try:
+        return kind(raw) if raw.strip() else default
+    except ValueError:
+        return default
+
 # Windows (minutes, event time)
 WINDOW_SHORT_MIN = 5
 WINDOW_SPRAY_MIN = 30
 WINDOW_LONG_MIN = 60
 
 # Brute force
-BRUTE_SHORT = 10            # failures, one source, one user, in WINDOW_SHORT
+BRUTE_SHORT = _env_num("BRUTE_SHORT", 10)            # failures, one source, one user, in WINDOW_SHORT
 BRUTE_LONG = 25             # ... in WINDOW_LONG
 BRUTE_GRAY_SHORT = (6, 9)
 BRUTE_GRAY_LONG = (15, 24)
@@ -39,12 +48,12 @@ REPEAT_TTL_FACTOR = 4
 
 # Confidence and TTLs
 RULE_CONFIDENT = 0.85
-BLOCK_TTL_S = 15 * 60
-MAX_TTL_S = 60 * 60
+BLOCK_TTL_S = _env_num("BLOCK_TTL_S", 15 * 60)
+MAX_TTL_S = _env_num("MAX_TTL_S", 60 * 60)
 DEMO_BLOCK_TTL_S = 10
 
 # Caps (rolling, event time)
-MAX_BLOCKS_PER_HOUR = 10
+MAX_BLOCKS_PER_HOUR = _env_num("MAX_BLOCKS_PER_HOUR", 10)
 BLOCK_RESERVE_HIGH = 2
 MAX_THROTTLES_PER_HOUR = 30
 THROTTLE_TTL_S = 10 * 60
@@ -83,8 +92,8 @@ AI_TIMEOUT_S = 10
 ANALYST_RESERVE = 2
 
 # Trust (promotion / demotion)
-PROMOTE_MIN_RECS = 30
-PROMOTE_MIN_PRECISION = 0.95
+PROMOTE_MIN_RECS = _env_num("PROMOTE_MIN_RECS", 30)
+PROMOTE_MIN_PRECISION = _env_num("PROMOTE_MIN_PRECISION", 0.95, float)
 PROMOTE_MAX_FALSE_BLOCKS = 0
 PROMOTE_MAX_ERROR_RATE = 0.05
 DEMOTE_PRECISION = 0.90
@@ -92,13 +101,26 @@ DEMOTE_PRECISION_MIN_N = 10
 DEMOTE_ERROR_RATE = 0.05
 DEMOTE_ERROR_LAST_N = 20
 
+# Keys that may earn permission to act (SPEC §10); NIGHTSHIFT_PROMOTABLE may narrow or (unsafely) widen it
+TRUST_KEYS = ("brute_force", "password_spray", "user_typo", "shared_ip")
+PROMOTABLE = tuple(k.strip() for k in os.environ.get("NIGHTSHIFT_PROMOTABLE", ",".join(TRUST_KEYS)).split(",")
+                   if k.strip())
+
+# Hard caps used by start-up validation (SPEC §16): anything beyond them is unsafe → recommend-only
+SAFE_MAX_TTL_S = 60 * 60
+SAFE_MAX_BLOCK_CAP = 50
+SAFE_MIN_BRUTE = 5
+SAFE_MIN_PROMOTE_RECS = 10
+SAFE_MIN_PROMOTE_PRECISION = 0.9
+BASE_PROTECTED = ("192.0.2.0/28", "127.0.0.0/8", "::1/128")
+
 # Heartbeat and durability
 HEARTBEAT_S = 1
 HEARTBEAT_STALE_S = 10
 FSYNC_MIN_INTERVAL_S = 1.0
 
 # Address lists
-PROTECTED = ["192.0.2.0/28", "127.0.0.0/8", "::1/128"] + [
+PROTECTED = list(BASE_PROTECTED) + [
     p.strip() for p in os.environ.get("NIGHTSHIFT_PROTECTED", "").split(",") if p.strip()]
 KNOWN_NETWORKS = ["192.0.2.64/26"]
 KNOWN_SHARED = ["198.51.100.0/24", "100.64.0.0/10", "192.0.2.50/32"]

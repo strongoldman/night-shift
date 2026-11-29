@@ -69,6 +69,7 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
 
     agent = Agent(root, run_dir, portal.log_path, perms, actuator,
                   ttl_s=config.DEMO_BLOCK_TTL_S, on_decision=on_decision)
+    perms = agent.authority
     writer = holder["writer"] = StatusWriter(agent, run_dir, perms)
     writer.story("On duty: brute force is allowed to act")
     server = StatusServer(run_dir, status_port).start()
@@ -77,7 +78,10 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only)")
         say(f"Run folder: {run_dir}")
         say(f"Live status page: {server.url}")
-        say("Permission: brute force ALLOWED TO ACT (phase-1 switch)")
+        if agent.authority.recommend_only:
+            say("Config unsafe, so recommend-only: " + "; ".join(agent.authority.unsafe))
+        else:
+            say("Permission: brute force ALLOWED TO ACT (phase-1 switch)")
         agent.start(0.1)
         writer.start()
         traffic.normal_logins(portal, n=5, say=say)

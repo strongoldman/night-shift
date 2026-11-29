@@ -8,6 +8,7 @@ import time
 
 from nightshift import config, rules
 from nightshift.builder import Builder
+from nightshift.chain import Authority, InstanceLock
 from nightshift.gate import Gate
 from nightshift.reader import Reader, Tailer
 from nightshift.trace import Trace
@@ -22,7 +23,14 @@ class Agent:
         self.reader = Reader(os.path.basename(log_path))
         self.tailer = Tailer(log_path)
         self.actuator = actuator
-        self.gate = Gate(root, run_dir, self.trace, permissions, actuator, self.builder)
+        self.authority = permissions if isinstance(permissions, Authority) else Authority(permissions)
+        self.lock = InstanceLock(run_dir)
+        self.gate = Gate(root, run_dir, self.trace, self.authority, actuator, self.builder)
+        for w in self.authority.warnings:
+            self.trace.write({"type": "config_warning", "final_action": "escalate", "reasons": [w], "tool_calls": []})
+        if self.authority.recommend_only:
+            self.trace.write({"type": "config_unsafe", "final_action": "escalate", "priority": "high",
+                              "reasons": ["recommend-only: " + "; ".join(self.authority.unsafe)], "tool_calls": []})
         self.ttl_s = ttl_s
         self.on_decision = on_decision
         self.mode, self.model_id = mode, model_id
@@ -76,6 +84,10 @@ class Agent:
             self._stop.wait(interval)
 
     def start(self, interval=0.1):
+        self.lock.acquire()          # a second copy on the same folder raises LockedError and never runs
+        if self.lock.warning:
+            self.trace.write({"type": "lock_warning", "final_action": "escalate", "reasons": [self.lock.warning],
+                              "tool_calls": []})
         self._thread = threading.Thread(target=self._loop, args=(interval,), daemon=True)
         self._thread.start()
         return self
@@ -96,3 +108,4 @@ class Agent:
                           "reader": dict(self.reader.counts), "builder_dropped_keys": self.builder.dropped_keys(),
                           "approvals": "none (a run never waits for a human)", "tool_calls": []})
         self.trace.close()
+        self.lock.release()
