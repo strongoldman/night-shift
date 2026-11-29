@@ -125,6 +125,8 @@ FSYNC_MIN_INTERVAL_S = 1.0
 PROTECTED = list(BASE_PROTECTED) + [
     p.strip() for p in os.environ.get("NIGHTSHIFT_PROTECTED", "").split(",") if p.strip()]
 KNOWN_NETWORKS = ["192.0.2.64/26"]
+WATCH_LIST = []          # ranges whose sources get HIGH priority in the review queue; never causes a block
+PRIORITY_USERS = []      # users whose items get HIGH priority in the review queue
 KNOWN_SHARED = ["198.51.100.0/24", "100.64.0.0/10", "192.0.2.50/32"]
 SIM_RANGES = ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32",
               "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]

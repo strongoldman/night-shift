@@ -100,6 +100,9 @@ def sections(records, trust_changes=(), kill_events=(), run_name="", explainer=N
     out = {"run": run_name, "blocks": blocks, "queue": open_q, "break_ins": [], "hostile": [], "kill": [],
            "trust": [], "numbers": {}}
     # 1. shift analyst (template until step 22b)
+    if analyst and "todo_lines" in analyst:
+        analyst = dict(analyst, todo=analyst["todo_lines"] or ["Nothing waiting."],
+                       suggestions=analyst["suggestion_lines"] or ["No suggestions for the next shift."])
     out["analyst"] = analyst or {
         "briefing": (f"While you were away, Night Shift made {len(decs)} decisions: {len(blocks)} verified "
                      f"block(s), {len(open_q)} item(s) waiting for you, {len(break_ins)} possible break-in(s)."),

@@ -157,16 +157,18 @@ def claims(rows, root):
     return out
 
 
-def copy_demo_trace(root, say=print):
+def copy_demo_trace(root, say=print, run=None, dest="demo"):
     """traces/demo/: a copy of the newest real demo run's trace and report (checked for local paths first)."""
     outdir = os.path.join(root, "out")
     runs = sorted((d for d in os.listdir(outdir) if d.startswith("demo-") and not d.startswith("demo-quick")
                    and os.path.exists(os.path.join(outdir, d, "report.md"))),
                   key=lambda d: os.path.getmtime(os.path.join(outdir, d))) if os.path.isdir(outdir) else []
+    if run:
+        runs = [run]
     if not runs:
         return None
     src = os.path.join(outdir, runs[-1])
-    dst = os.path.join(root, "traces", "demo")
+    dst = os.path.join(root, "traces", dest)
     os.makedirs(dst, exist_ok=True)
     home = os.path.expanduser("~")
     for name in ("trace.jsonl", "report.md", "report.html"):
@@ -179,7 +181,13 @@ def copy_demo_trace(root, say=print):
             text = text.replace(variant, "~")
         text = text.replace(root, ".").replace(root.replace("\\", "\\\\"), ".")
         fileio.atomic_write(os.path.join(dst, name), text)
-    say(f"  copied {runs[-1]} → traces/demo/ (trace.jsonl, report.md, report.html)")
+    for name in ("analyst.json", "beats.json"):
+        p = os.path.join(src, name)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as fh:
+                text = fh.read().replace(root.replace("\\", "\\\\"), ".").replace(root, ".")
+            fileio.atomic_write(os.path.join(dst, name), text)
+    say(f"  copied {runs[-1]} → traces/{dest}/ (trace.jsonl, report.md, report.html)")
     return runs[-1]
 
 

@@ -4,6 +4,7 @@ The page refreshes every second, escapes every value, uses plain words, and show
 kill switch is on. No scripts, nothing loaded from outside.
 """
 import html
+import re
 import json
 import os
 import threading
@@ -93,8 +94,34 @@ class StatusWriter:
             "last_decisions": [plain_decision(r) for r in decs[-10:]][::-1],
             "tool_calls": [plain_call(c) for c in calls][::-1],
             "queue": self._queue(decs, esc_count),
-            "cost": "$0.00 (mock mode)",
-            "ai": {"mode": "template (no AI calls in this run)"},
+            **self._ai(decs, [c for r in decs for c in (r.get("tool_calls") or [])]),
+        }
+
+    def _ai(self, decs, calls_all):
+        """The AI panel (SPEC §15): mode, cost so far, the unclear cases it decided, its own trust bars, and the
+        shift analyst's status. The AI is on probation like everything else."""
+        a = self.agent
+        live = getattr(a, "mode", "mock") == "live"
+        made = [c for c in calls_all if str(c.get("tool", "")).startswith("ai.")
+                and c.get("result") != "cancelled_by_kill_switch"]
+        cost = sum(float(c.get("cost") or 0) for c in made)
+        cases = []
+        for r in decs:
+            info = r.get("ai") or {}
+            if info.get("used"):
+                v = (info.get("verdict") or "escalate").replace("escalate", "left for you")
+                why = info.get("error")
+                cases.append(f"{r.get('source')}: {v}" + (f" ({why})" if why else ""))
+        keys = sorted({r.get("key") for r in decs if str(r.get("key") or "").startswith("ai:")}) or \
+            [f"ai:{k}" for k in self.keys]
+        return {
+            "cost": f"AI calls: {len(made)} · ${cost:.4f}" if live else f"AI calls: {len(made)} · $0.00 (mock mode)",
+            "ai": {"mode": f"live: {getattr(a, 'model_id', '?')}" if live else
+                   "template / mock (no key: no AI call leaves this machine)",
+                   "cases": cases[-6:][::-1], "cases_total": len(cases),
+                   "trust": [{"key": k, "label": "AI: " + k[3:].replace("_", " "), "state": self.perms.state(k)}
+                             for k in keys],
+                   "analyst": getattr(a, "analyst_status", "waits for the end of the night")},
         }
 
     @staticmethod
@@ -128,48 +155,95 @@ class StatusWriter:
         self.write_once()
 
 
+def _bar(state):
+    """Trust state → (percent, css class, words)."""
+    st = str(state or "")
+    if st == "ALLOWED TO ACT":
+        return 100, "on", st
+    m = re.search(r"\((\d+)/(\d+)\)", st)
+    if m and int(m.group(2)):
+        return round(100 * int(m.group(1)) / int(m.group(2))), "rec", st
+    return 0, "off", st
+
+
+CSS = """
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1d2129;--mute:#5f6672;--line:#dfe2e8;--ok:#0a7d27;--rec:#a26b00;
+--bad:#b00020;--story:#e8f0fe;--bar:#e6e8ec}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1c1f24;--ink:#eceff3;--mute:#9aa3ad;--line:#2c3138;
+--ok:#3ccf65;--rec:#f0b43c;--bad:#ff4d6a;--story:#1d2a44;--bar:#2c3138}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);
+color:var(--ink)}main{max-width:1100px;margin:0 auto;padding:16px}
+.halt{background:var(--bad);color:#fff;font-size:34px;font-weight:800;padding:14px 16px;text-align:center}
+.story{font-size:28px;font-weight:700;padding:18px 20px;background:var(--story);border-radius:10px;margin:0 0 10px}
+.meta{color:var(--mute);font-size:13px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute);margin:8px 0}
+.bar{margin:6px 0 10px}.bar .lab{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.bar .track{height:14px;background:var(--bar);border-radius:7px;overflow:hidden;margin-top:4px}
+.bar .fill{height:100%}.on .fill{background:var(--ok)}.rec .fill{background:var(--rec)}.off .fill{background:var(--mute)}
+.on .st{color:var(--ok)}.rec .st{color:var(--rec)}
+ul,ol{margin:0;padding-left:20px}li{margin:2px 0;overflow-wrap:anywhere}
+.mono{font:13px/1.5 ui-monospace,Consolas,monospace}
+.cd{color:var(--bad);font-variant-numeric:tabular-nums;font-weight:700}
+.big{font-size:22px;font-weight:700}.mute{color:var(--mute)}
+"""
+
+
+def _bars(rows, e):
+    out = []
+    for t in rows:
+        pct, cls, words = _bar(t.get("state"))
+        out.append(f"<div class='bar {cls}'><div class='lab'><span>{e(t.get('label'))}</span>"
+                   f"<span class='st'>{e(words)}</span></div><div class='track'><div class='fill' "
+                   f"style='width:{pct}%'></div></div></div>")
+    return out
+
+
 def render(status):
     e = lambda v: html.escape(str(v), quote=True)  # noqa: E731
     if not status:
         return "<!doctype html><meta http-equiv='refresh' content='1'><p>Starting…</p>"
     stale = status.get("heartbeat_age_s", 0) > config.HEARTBEAT_STALE_S
-    parts = ["<!doctype html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='1'>",
-             "<title>Night Shift: status</title><style>",
-             "body{font:16px system-ui,sans-serif;margin:24px;max-width:900px;background:#fafafa;color:#222}",
-             ".halt{background:#b00020;color:#fff;font-size:40px;font-weight:700;padding:16px;text-align:center}",
-             ".story{font-size:26px;font-weight:600;padding:12px;background:#e8f0fe;margin:12px 0}",
-             ".ok{color:#0a7d27;font-weight:700}.rec{color:#8a6d00;font-weight:700}",
-             "li{margin:3px 0}h2{font-size:18px;margin:18px 0 6px}small{color:#666}",
-             "</style></head><body>"]
-    if str(status.get("config", "")).startswith("recommend-only"):
-        parts.append(f"<div class='halt'>{e(status.get('config'))}</div>")
+    P = ["<!doctype html><html><head><meta charset='utf-8'><meta http-equiv='refresh' content='1'>",
+         "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+         f"<title>Night Shift: status</title><style>{CSS}</style></head><body>"]
     if status.get("halted"):
-        parts.append(f"<div class='halt'>HALTED: {e(status.get('halt_reason'))}</div>")
-    parts.append(f"<div class='story'>{e(status.get('story'))}</div>")
+        P.append(f"<div class='halt'>HALTED: {e(status.get('halt_reason'))}</div>")
+    if str(status.get("config", "")).startswith("recommend-only"):
+        P.append(f"<div class='halt'>{e(status.get('config'))}</div>")
+    P.append(f"<main><div class='story'>{e(status.get('story'))}</div>")
     hb = f"heartbeat {e(status.get('heartbeat_age_s'))} s ago" + (" (STALE)" if stale else "")
-    parts.append(f"<small>{hb} · updated {e(status.get('updated'))} · now: {e(status.get('current_step'))}</small>")
-    parts.append("<h2>Trust</h2><ul>")
-    for t in status.get("trust", []):
-        cls = "ok" if t.get("state") == "ALLOWED TO ACT" else "rec"
-        parts.append(f"<li>{e(t.get('label'))}: <span class='{cls}'>{e(t.get('state'))}</span></li>")
-    parts.append("</ul><h2>Active blocks</h2><ul>")
-    for b in status.get("blocks", []) or [{"ip": None}]:
-        if b.get("ip") is None:
-            parts.append("<li>none</li>")
-            continue
-        v = b.get("verified") or {}
-        parts.append(f"<li>{e(b['ip'])}: blocked, expires in {e(b.get('expires_in_s'))} s · verified: "
-                     f"listed {e('yes' if v.get('listed') else 'no')}, probe refused {e(v.get('probe'))}</li>")
-    parts.append("</ul><h2>Last decisions</h2><ol>")
-    parts += [f"<li>{e(d)}</li>" for d in status.get("last_decisions", [])]
-    parts.append("</ol><h2>Tool calls (live)</h2><ol>")
-    parts += [f"<li>{e(c)}</li>" for c in status.get("tool_calls", [])]
+    P.append(f"<div class='meta'>{hb} · updated {e(status.get('updated'))}</div><div class='grid'>")
+    P.append("<section class='card'><h2>Permission to act (earned)</h2>")
+    P += _bars(status.get("trust", []), e)
     q = status.get("queue", {})
-    parts.append(f"</ol><h2>Queue</h2><p>waiting for your review: {e(q.get('waiting_for_review', 0))} · "
-                 f"blocked: {e(q.get('blocked', 0))}</p>")
-    parts.append(f"<h2>Cost so far</h2><p>{e(status.get('cost'))}</p>")
-    parts.append(f"<h2>AI</h2><p>{e((status.get('ai') or {}).get('mode'))}</p></body></html>")
-    return "".join(parts)
+    P.append(f"<h2>Waiting for your review</h2><p><span class='big'>{e(q.get('waiting_for_review', 0))}</span>"
+             f" item(s) · {e(q.get('blocked', 0))} blocked so far</p>")
+    P.append("<h2>Active blocks</h2>")
+    blocks = status.get("blocks", [])
+    if not blocks:
+        P.append("<p class='mute'>none</p>")
+    for b in blocks:
+        v = b.get("verified") or {}
+        P.append(f"<p>{e(b['ip'])}: blocked, expires in <span class='cd'>{e(b.get('expires_in_s'))} s</span>"
+                 f"<br><span class='mute'>verified: listed {e('yes' if v.get('listed') else 'no')}, probe refused "
+                 f"{e(v.get('probe'))}</span></p>")
+    P.append("</section>")
+    P.append(f"<section class='card'><h2>Right now</h2><p class='big'>{e(status.get('current_step'))}</p>"
+             "<h2>Last 10 tool calls</h2><ol class='mono'>")
+    P += [f"<li>{e(c)}</li>" for c in status.get("tool_calls", [])] or ["<li class='mute'>none yet</li>"]
+    P.append("</ol><h2>Last decisions</h2><ol class='mono'>")
+    P += [f"<li>{e(d)}</li>" for d in status.get("last_decisions", [])] or ["<li class='mute'>none yet</li>"]
+    P.append("</ol></section>")
+    ai = status.get("ai") or {}
+    P.append(f"<section class='card'><h2>AI (on probation too)</h2><p><b>{e(ai.get('mode'))}</b><br>"
+             f"{e(status.get('cost'))}<br>shift analyst: {e(ai.get('analyst', '-'))}</p>")
+    P += _bars(ai.get("trust", []), e)
+    P.append(f"<h2>Unclear cases the AI looked at ({e(ai.get('cases_total', 0))})</h2><ul class='mono'>")
+    P += [f"<li>{e(c)}</li>" for c in ai.get("cases", [])] or ["<li class='mute'>none</li>"]
+    P.append("</ul></section></div></main></body></html>")
+    return "".join(P)
 
 
 class StatusServer:

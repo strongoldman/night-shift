@@ -73,7 +73,8 @@ class Item:
             self.first = t if self.first is None or t < self.first else self.first
             self.last = t if self.last is None or t > self.last else self.last
         if rec.get("priority") == "high" or self.kind in HIGH_KINDS or \
-                self.users & set(config.HIGH_SEVERITY_USERS):
+                self.users & set(config.HIGH_SEVERITY_USERS) or self.users & set(config.PRIORITY_USERS) or \
+                (config.WATCH_LIST and rec.get("source") and addr.in_ranges(rec["source"], config.WATCH_LIST)):
             self.priority = "high"
         r = (rec.get("reasons") or [""])[0]
         if r and len(self.reasons) < 3 and r not in self.reasons:

@@ -18,7 +18,7 @@ an attacker **blocked and proved** (listed, and a probe login as the attacker is
 as a repeat offender after the 10 s block expires → an instruction hidden in the user field is ignored
 (escalated, ATLAS AML.T0051) → a possible break-in (6 failures, then a success) left for you → an attacker at a
 café where 3 users are logged in is **not** blocked → a scheduled admin-API outage: the block can't be proved,
-so it is rolled back → the shift analyst writes the morning to-do list (template wording for now) → the
+so it is rolled back → the **AI shift analyst** reads the night so far and writes the morning to-do list → the
 **scheduled kill-switch test**, while brute force is still allowed to act: a block call already in flight is
 cancelled (its connection closed, its result discarded) and the action refused, 0.03 s after STOP, with 0 tool
 calls afterwards → done. `python run.py rehearse --times 3` checks the beats, their order, the 4 s spacing and
@@ -33,6 +33,22 @@ template is used, and explanations never affect a decision. `python run.py revie
 shift: an undo unblocks, counts as a false block for the key that blocked (it demotes itself), and puts the
 address on the human never-block list. `python run.py unblock IP` does the same for one address, and a running
 shift drops its block within a second. The review never runs during a shift.
+
+**The AI shift analyst.** At the end of every run, after every decision is final (so it can't change any), the
+analyst reads the night's *facts*: numbers and labels only, users as `u1`, `u2`…, and an address only if it
+is in a documentation range, never any attacker-written text. It writes the top of the report: a briefing
+("While you were away…"), a ranked to-do list (every open item, each with one recommended action from a fixed
+list) and at most 3 suggestions for the next shift (add a range to the watch list, add a known network,
+review a never-block entry, raise a user's priority). The live analyst (OpenRouter, one call, a reserve of 2
+calls that unclear cases can't use up) must return strict JSON: every item id real, every action and kind from
+the fixed lists, every number and name present in the facts. Anything else falls back to the **template
+analyst** (rules-based ranking plus template sentences), labelled "template"; that is also what you see
+without a key. A suggestion never takes effect on its own: `python run.py review --accept-suggestion N`,
+typed by a human, stores it as a verdict for the next shift, and hard limits still apply (it can never touch
+a protected range, promote a never-act type or loosen a cap). After the kill switch it makes no AI call; the
+template writes "Halted at HH:MM by …". A committed example of the live output is in `traces/`.
+The status page has an **AI panel**: the mode, AI calls and cost so far, the unclear cases the AI looked at, the
+AI's own trust bars (`ai:` keys earn and lose trust like the rules) and the analyst's status.
 
 **serve and attack.** `python run.py serve` keeps the service and the agent on duty (state in `state/`). It
 must earn trust before a judge can be blocked: unless `state/` already shows brute force promoted, it first
@@ -134,7 +150,7 @@ python run.py soak --minutes 8 # steady traffic: memory flat, heartbeat fresh
 python run.py analyze --log FILE  # your own auth.log: report + blocklist + fail2ban/ufw/ipset files (never applied)
 python run.py replay-real      # real honeypot data, recommend-only (--live: the real model)
 python run.py score --seed 4   # simulator + scorer (variants: python run.py variants)
-python run.py review           # morning review of the last run (--approve N / --undo N)
+python run.py review           # morning review of the last run (--approve N / --undo N / --accept-suggestion N)
 python run.py unblock IP       # remove a block, never block that address again
 python run.py test             # the unit and end-to-end tests
 python run.py all              # quick everything, under 8 min (test, variants, drills, score, check, rehearse)

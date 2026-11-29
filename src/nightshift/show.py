@@ -234,15 +234,18 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
         portal.outages.append((rel, rel + 4))
         say("scheduled admin-API outage (4 s)")
         _tries(portal, OUTAGE_IP, "admin", 10, 0.05, say, seed + 4)
-        # 58-66 s: shift analyst (template wording until the AI analyst exists)
+        # 58-66 s: the shift analyst reads the night so far (live with a key, template in mock mode). It runs
+        # before the kill switch, so the run shows both; the morning report reuses this result (no 2nd call).
         director.until(58)
         director.beat("analyst")
-        from nightshift import report, review
-        sec = report.sections(review.read_trace(run_dir), trust.changes, (), os.path.basename(run_dir))
-        box["analyst"] = sec["analyst"]
-        say(f"shift analyst ({sec['analyst']['label']}): {sec['analyst']['briefing']}")
-        for i, t in enumerate(sec["analyst"]["todo"], 1):
+        res = agent.run_analyst()
+        agent.analyst_result = res
+        box["analyst"] = res
+        say(f"shift analyst ({res['label']}): {res['briefing']}")
+        for i, t in enumerate(res["todo_lines"][:5], 1):
             say(f"  to do {i}. {t}")
+        if len(res["todo_lines"]) > 5:
+            say(f"  … {len(res['todo_lines']) - 5} more in the report")
         # ~68 s: the scheduled kill-switch test, while brute force is still ALLOWED TO ACT
         director.until(62.5)
         say(f"brute force: {trust.state('brute_force')}")

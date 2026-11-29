@@ -29,7 +29,8 @@ commands:
   trap --pack DIR   run the Trap Pack (every item is data), write tests/trap_pack_results.md
   hostile  the 10 hostile cases plus weak spots W1-W4 (cases 11-14), each in a temp folder
   ai-check one real OpenRouter call (needs the key in .env); prints mode, model, result, never the key
-  review [--run NAME] [--approve N | --undo N]   morning review of a finished run (verdicts apply next shift)
+  review [--run NAME] [--approve N | --undo N | --accept-suggestion N]   morning review of a finished run
+           (verdicts and accepted analyst suggestions apply at the start of the next shift)
   unblock IP   remove a block and add IP to the human never-block list (the key demotes itself)
   resume   human only: clear state/STOP (or --run NAME for one run's STOP)
 """

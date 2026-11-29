@@ -182,6 +182,7 @@ class AI:
         self.budget_total = config.AI_BUDGET_TOTAL if budget_total is None else budget_total
         self.budget_hour = config.AI_BUDGET_PER_HOUR if budget_hour is None else budget_hour
         self.calls, self.hour = 0, []
+        self.analyst_calls = 0           # the shift analyst's own reserve (config.ANALYST_RESERVE)
         self.model_id = (self.client.model if self.client else "none") if self.mode == "live" else self.mode
         self.halted = lambda: False      # set by the agent: the kill switch (no AI call after STOP)
         self.since = lambda: None        # set by the agent: seconds since STOP (for the cancelled-call record)

@@ -69,6 +69,8 @@ class Agent:
         self.pending = {}            # alert_id -> start offset of its line (gray cases waiting for the AI)
         self.recovery = None
         self.deadman = None
+        self.analyst_result = None
+        self.analyst_status = "waits for the end of the night"
         self.duplicates_skipped = 0
         if recover:
             self._recover()
@@ -269,6 +271,8 @@ class Agent:
         if self.worker is not None:
             self.worker.drain(config.AI_TIMEOUT_S * 3)
             self.worker.stop()
+        if self.write_report and self.analyst_result is None:
+            self.analyst_result = self.run_analyst()      # the last automatic step: every decision is final
         g = self.gate.counts
         self.trace.write({"type": "run_summary", "mode": self.mode, "model_id": self.model_id,
                           "decisions": g["decisions"], "acted": g["acted"], "escalated": g["escalated"],
@@ -279,7 +283,28 @@ class Agent:
         self.trace.close()
         self.lock.release()
         if self.write_report:
-            self.write_morning_report()
+            self.write_morning_report(self.analyst_result)
+
+    def run_analyst(self):
+        """The shift analyst (SPEC §21) over the trace so far. Live only with a live AI and no STOP."""
+        from nightshift import analyst
+        from nightshift.ai import AI
+        on, why = self.gate.kill.active()
+        with self._gate_lock:
+            recs = review.read_trace(self.run_dir)
+        changes = getattr(self.authority, "changes", []) or []
+
+        def status(s):
+            self.analyst_status = s
+        agent = self
+
+        class Locked:                     # the analyst may run mid-shift (the demo beat): one writer at a time
+            def write(self, r):
+                with agent._gate_lock:
+                    return agent.trace.write(r)
+        return analyst.run(recs, changes, (), ai=self.ai if isinstance(self.ai, AI) else None,
+                           halted=why if on else None, run_dir=self.run_dir, never_block=sorted(self.gate.never_block),
+                           trace=Locked(), status=status)
 
     def write_morning_report(self, analyst=None):
         from nightshift import report

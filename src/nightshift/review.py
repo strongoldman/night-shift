@@ -89,7 +89,7 @@ def verdicts(sd):
                     v = json.loads(line.replace("\r", ""))
                 except (ValueError, RecursionError):
                     continue
-                if isinstance(v, dict) and v.get("id") and v.get("verdict") in ("approve", "undo", "unblock"):
+                if isinstance(v, dict) and v.get("id") and v.get("verdict") in ("approve", "undo", "unblock", "suggestion"):
                     out.append(v)
     except OSError:
         pass
@@ -130,6 +130,11 @@ def load_for_shift(sd, trust):
             trust.human_undo(key)
             said.append(f"human verdict: {v['verdict']} on {v.get('source')} counted as a false block for {key}")
             applied.add(v["id"])
+        elif v["verdict"] == "suggestion":
+            from nightshift import analyst
+            line = analyst.apply_at_shift(v)
+            if line:
+                said.append(line)
         elif v["verdict"] == "approve" and v.get("type") == "user_typo":
             for u in v.get("users") or []:
                 for s in v.get("sources") or []:
@@ -182,6 +187,10 @@ def cmd_review(root, args, say=print):
         return 2
     its = items(read_trace(run_dir))
     run = os.path.basename(run_dir)
+    n = _opt(args, "--accept-suggestion")
+    if n is not None:
+        from nightshift import analyst
+        return analyst.accept(root, run_dir, n, sd, say)
     for flag, verdict in (("--approve", "approve"), ("--undo", "undo")):
         n = _opt(args, flag)
         if n is None:
