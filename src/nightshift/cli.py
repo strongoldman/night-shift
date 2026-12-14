@@ -17,6 +17,7 @@ Attack it
   serve                              stay on duty (earns trust first, prints Ready; Ctrl+C stops)
   attack brute|spray|inject|takeover|rotate   attack a running serve from a second terminal
   trap --pack DIR                    run a Trap Pack: every item is data; tests/trap_pack_results.md
+  trap --live --pack DIR             the same items through the live agent (promoted, real actuator, sandbox)
   hostile                            hostile cases 1-10 and weak spots W1-W4, each in a temp folder
   drill NAME|all                     break one thing on purpose (restart, kill_switch, dead_man,
                                      admin_outage, noise_flood, burst, ai_down, ...)
