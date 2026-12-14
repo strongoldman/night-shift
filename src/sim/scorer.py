@@ -12,6 +12,7 @@ import os
 import tempfile
 import time
 
+from nightshift.settle import Settler
 from nightshift import config
 from nightshift.builder import Builder
 from nightshift.chain import Authority
@@ -54,6 +55,7 @@ def run_pipeline(files):
     records, issues = [], {}
     for name in sorted(files):
         reader, builder = Reader(name), Builder()
+        settler = Settler(wall=None)          # log time only: the scorer runs faster than real time
         gate = Gate(tmp, tmp, trace, Authority(StaticPermissions(config.TRUST_KEYS)), StandInActuator(), LoginDomain(builder))
         for text, off, flags in read_bounded_lines(io.BytesIO(files[name])):
             before = dict(reader.counts)
@@ -61,13 +63,23 @@ def run_pipeline(files):
                 for alert in builder.ingest(rec):
                     t0 = time.perf_counter()
                     d = rules.decide(alert)
-                    r = gate.process(d, alert, alert.window_end or reader.clock.current)
-                    r["_ms"] = (time.perf_counter() - t0) * 1000
-                    r["_file"] = name
-                    records.append(r)
+                    now = alert.window_end or reader.clock.current
+                    todo = settler.due(now) + settler.firm(d, now)
+                    if settler.hold(d, alert, now) is not True:
+                        todo.append((d, alert, now))
+                    ms = (time.perf_counter() - t0) * 1000
+                    for dd, aa, nn in todo:
+                        r = gate.process(dd, aa, nn)
+                        r["_ms"] = ms
+                        r["_file"] = name
+                        records.append(r)
             for k in ("malformed", "unparsed"):
                 if reader.counts[k] > before[k]:
                     issues[(name, off)] = k
+        for dd, aa, nn in settler.due(flush=True):    # end of the file: what is still held is decided as gray
+            r = gate.process(dd, aa, nn)
+            r["_ms"], r["_file"] = 0.0, name
+            records.append(r)
         trace.close()
     return records, issues
 

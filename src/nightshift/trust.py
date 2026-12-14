@@ -111,6 +111,8 @@ class Trust:
             return "wrong"
         if act not in ACTIONS:
             return "neutral"
+        if str(record.get("rule") or "").endswith("_superseded"):
+            return "neutral"      # merged into a firmer decision on the same source; graded there, not twice
         error = record.get("refusal") == "unverified_action"      # unverified actions count as errors
         if act in ("block", "throttle"):
             ok = truth == "attacker"

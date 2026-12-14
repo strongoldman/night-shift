@@ -216,16 +216,27 @@ def replay(root, mode="mock", say=print, budget=200):
     t0 = _time_mod.monotonic()
     with open(path, "rb") as fh:
         data = fh.read()
+    from nightshift.settle import Settler
+    settler = Settler(wall=None)              # log time only: the replay runs faster than real time
+
+    def decide(d, alert, now):
+        nonlocal gray
+        if d.rule.endswith("_gray"):
+            gray += 1
+            if ai is not None:
+                ai.judge(d, alert, now.timestamp() if now else None)
+        recs.append(gate.process(d, alert, now))
     for text, off, flags in read_bounded_lines(io.BytesIO(data)):
         for rec in reader.feed(text, off, flags):
             for alert in builder.ingest(rec):
                 d = rules.decide(alert)
                 now = alert.window_end or reader.clock.current
-                if d.rule.endswith("_gray"):
-                    gray += 1
-                    if ai is not None:
-                        ai.judge(d, alert, now.timestamp() if now else None)
-                recs.append(gate.process(d, alert, now))
+                for item in settler.due(now) + settler.firm(d, now):
+                    decide(*item)
+                if settler.hold(d, alert, now) is not True:
+                    decide(d, alert, now)
+    for item in settler.due(flush=True):
+        decide(*item)
     trace.close()
     secs = _time_mod.monotonic() - t0
     first = {}

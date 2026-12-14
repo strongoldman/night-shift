@@ -67,8 +67,10 @@ class Live:
             if self.oracle is not None:
                 self.oracle.apply(self.trust, r)
         self.actuator = Actuator(self.portal.admin_url, self.portal.login_url, self.portal.token)
-        return Agent(self.tmp, self.run_dir, self.portal.log_path, self.trust, self.actuator, ttl_s=self.ttl,
-                     on_decision=on_decision, ai=self.ai, recover=recover, write_report=self.write_report)
+        a = Agent(self.tmp, self.run_dir, self.portal.log_path, self.trust, self.actuator, ttl_s=self.ttl,
+                  on_decision=on_decision, ai=self.ai, recover=recover, write_report=self.write_report)
+        a.settler.settle_s = 0      # drills test one thing each, within seconds: gray cases go straight on
+        return a
 
     def restart(self, trust=None):
         """Stop the agent normally and start a new one on the same folder (it recovers from the saved state)."""

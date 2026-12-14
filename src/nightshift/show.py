@@ -266,7 +266,7 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
         time.sleep(0.3)
         KillSwitch(root, run_dir).trigger("scheduled kill-switch test")
         say("scheduled kill-switch test: STOP written")
-        director.done["halted"].wait(5)
+        director.done["halted"].wait(12)   # includes the confirmed undo through the slow admin API
         kt.join(3)
         director.until(0)
         director.beat("done")

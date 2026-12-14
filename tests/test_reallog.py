@@ -27,7 +27,13 @@ class Analyze(unittest.TestCase):
         recs = review.read_trace(r["run_dir"])
         self.assertFalse([c for x in recs for c in x.get("tool_calls") or []])          # no tool call at all
         self.assertFalse([x for x in recs if x.get("final_action") in ("block", "throttle", "close")
-                          and x.get("source") in ("203.0.113.50", "192.0.2.5")])
+                          and x.get("source") in ("203.0.113.50", "192.0.2.5")
+                          and not x.get("rule", "").endswith("_superseded")])
+        # a superseded gray case is closed only in favour of a firm decision on the same source, which exists
+        for x in recs:
+            if x.get("rule", "").endswith("_superseded"):
+                self.assertTrue(any(y.get("source") == x.get("source") and y.get("would_do") in ("block", "escalate")
+                                    and not y.get("rule", "").endswith(("_gray", "_superseded")) for y in recs))
         bl = fileio.read_text(os.path.join(r["run_dir"], "blocklist.txt"))
         self.assertNotIn("192.0.2.5", bl)          # protected
         self.assertNotIn("198.51.100.20", bl)      # known shared

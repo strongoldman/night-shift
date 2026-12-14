@@ -58,7 +58,7 @@ def cmd_test(root, args):
     loader = unittest.TestLoader()
     suite = loader.discover(os.path.join(root, "tests"), top_level_dir=root)
     verbosity = 2 if "-v" in args else 1
-    with open(os.devnull, "w") as null:
+    with open(os.devnull, "w", encoding="utf-8", errors="replace") as null:
         stream = sys.stderr if verbosity > 1 else null
         result = unittest.TextTestRunner(stream=stream, verbosity=verbosity).run(suite)
     for kind, items in (("FAIL", result.failures), ("ERROR", result.errors)):

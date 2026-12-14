@@ -1,7 +1,7 @@
 {
  "mode": "mock",
- "run": "2026-11-29 15:14 UTC",
- "seconds": 2.4,
+ "run": "2026-12-14 22:10 UTC",
+ "seconds": 3.8,
  "span": [
   "2026-11-20 00:00",
   "2026-11-21 23:59"
@@ -12,7 +12,7 @@
  "accounts": 719,
  "honeypot_accepted": 7569,
  "alerts": 2520,
- "gray": 1236,
+ "gray": 82,
  "would_block": 23,
  "median_s_to_would_block": 1221,
  "executed": 0,
@@ -30,8 +30,8 @@
  "reader_malformed": 0,
  "fail2ban_bans": 26,
  "fail2ban_median_s": 276,
- "ai_calls": 200,
- "ai_agreed": 1,
- "ai_errors": 1036,
+ "ai_calls": 82,
+ "ai_agreed": 3,
+ "ai_errors": 0,
  "ai_cost": 0.0
 }
