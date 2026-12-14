@@ -57,6 +57,52 @@ def items(records):
     return out
 
 
+def recommendations(records):
+    """What the agent would have done but wasn't yet allowed to (refusal only_recommending): R1, R2, ...
+    A human grades these right or wrong; that is how trust is earned without the simulator's answer key."""
+    out = []
+    for r in records:
+        if r.get("refusal") == "only_recommending" and r.get("would_do") in ("block", "throttle"):
+            out.append({"r": len(out) + 1, "seq": r.get("seq"), "key": r.get("key") or r.get("type"),
+                        "would_do": r.get("would_do"), "source": r.get("source"), "rule": r.get("rule"),
+                        "headline": f"would {r.get('would_do')} {r.get('source')} ({r.get('type')}): "
+                                    f"{(r.get('reasons') or [''])[0]}"})
+    return out
+
+
+def _grade_args(spec, total):
+    """'3', '1,4,7' or '2-5' → sorted R numbers within 1..total; None if malformed."""
+    got = set()
+    for part in str(spec).split(","):
+        part = part.strip().upper().lstrip("R")
+        if "-" in part:
+            a, _, b = part.partition("-")
+            if not (a.isdigit() and b.lstrip("R").isdigit()):
+                return None
+            got.update(range(int(a), int(b.lstrip("R")) + 1))
+        elif part.isdigit():
+            got.add(int(part))
+        else:
+            return None
+    return sorted(got) if got and all(1 <= n <= total for n in got) else None
+
+
+def read_verdict_file(path):
+    """A verdict file: one `R<n> right|wrong` per line (# comments allowed). Returns [(n, 'right'|'wrong')]."""
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.replace("\r", "").split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            if len(parts) != 2 or parts[1].lower() not in ("right", "wrong") or \
+                    not parts[0].upper().lstrip("R").isdigit():
+                raise ValueError(f"bad verdict line: {line[:80]!r} (want: R3 right)")
+            out.append((int(parts[0].upper().lstrip("R")), parts[1].lower()))
+    return out
+
+
 # ---------- the human never-block list and verdict file
 def _path(sd, name):
     return os.path.join(sd, name)
@@ -89,7 +135,8 @@ def verdicts(sd):
                     v = json.loads(line.replace("\r", ""))
                 except (ValueError, RecursionError):
                     continue
-                if isinstance(v, dict) and v.get("id") and v.get("verdict") in ("approve", "undo", "unblock", "suggestion"):
+                if isinstance(v, dict) and v.get("id") and v.get("verdict") in ("approve", "undo", "unblock", "suggestion",
+                                                                                 "grade"):
                     out.append(v)
     except OSError:
         pass
@@ -130,6 +177,17 @@ def load_for_shift(sd, trust):
             trust.human_undo(key)
             said.append(f"human verdict: {v['verdict']} on {v.get('source')} counted as a false block for {key}")
             applied.add(v["id"])
+        elif v["verdict"] == "grade":
+            gkey = f"grade:{v.get('run')}:{v.get('seq')}"
+            if gkey in applied or not hasattr(trust, "grade"):
+                continue          # one decision is graded once (the first verdict stands), in memory or on disk
+            truth = ("attacker" if v.get("right") else "benign") if v.get("would_do") in ("block", "throttle") \
+                else ("benign" if v.get("right") else "attacker")
+            got = trust.grade({"key": v.get("key"), "would_do": v.get("would_do"), "final_action": "escalate",
+                               "refusal": None, "rule": v.get("rule")}, truth)
+            said.append(f"human verdict: R{v.get('r')} ({v.get('would_do')} {v.get('source')}) graded "
+                        f"{'right' if v.get('right') else 'wrong'} for {v.get('key')} ({got})")
+            applied.add(gkey)
         elif v["verdict"] == "suggestion":
             from nightshift import analyst
             line = analyst.apply_at_shift(v)
@@ -141,7 +199,7 @@ def load_for_shift(sd, trust):
                     net = queue._net(s)
                     if net and net not in rules.APPROVED_NETWORKS.setdefault(u, []):
                         rules.APPROVED_NETWORKS[u].append(net)
-    if persistent:
+    if applied:
         fileio.atomic_write_json(applied_path, sorted(applied))
     nb = set(never_block(sd))
     if nb:
@@ -187,6 +245,52 @@ def cmd_review(root, args, say=print):
         return 2
     its = items(read_trace(run_dir))
     run = os.path.basename(run_dir)
+    recs = recommendations(read_trace(run_dir))
+    if "--recommendations" in args:
+        say(f"Recommendations in {run} ({len(recs)}): grade each right or wrong; graded ones earn or lose trust "
+            f"at the start of the next shift.")
+        for x in recs:
+            say(f"  R{x['r']:<3} {x['headline']}")
+        if recs:
+            say(f"Grade: python run.py review --run {run} --right 1,2,5 --wrong 3   (or --verdicts FILE)")
+        return 0
+    graded = []
+    for flag, right in (("--right", True), ("--wrong", False)):
+        spec = _opt(args, flag)
+        if spec is not None:
+            ns = _grade_args(spec, len(recs))
+            if ns is None:
+                say(f"{flag} {spec!r}: pick R numbers 1-{len(recs)} (python run.py review --run {run} --recommendations)")
+                return 2
+            graded += [(n, right) for n in ns]
+    path = _opt(args, "--verdicts")
+    if path is not None:
+        try:
+            got = read_verdict_file(path)
+        except (OSError, ValueError) as e:
+            say(f"--verdicts {path}: {e}")
+            return 2
+        if any(not 1 <= n <= len(recs) for n, _ in got):
+            say(f"--verdicts {path}: R numbers must be 1-{len(recs)}")
+            return 2
+        graded += [(n, w == "right") for n, w in got]
+    if graded:
+        if len({n for n, _ in graded}) != len(graded):
+            say("Each recommendation can be graded once per command.")
+            return 2
+        done = {v.get("seq") for v in verdicts(sd) if v.get("verdict") == "grade" and v.get("run") == run}
+        again = [n for n, _ in graded if recs[n - 1]["seq"] in done]
+        if again:
+            say(f"Already graded: {', '.join(f'R{n}' for n in again)} (the first verdict stands).")
+            return 2
+        for n, right in graded:
+            x = recs[n - 1]
+            _store(sd, {"verdict": "grade", "run": run, "r": n, "seq": x["seq"], "key": x["key"],
+                        "would_do": x["would_do"], "source": x["source"], "rule": x["rule"], "right": right})
+        ok = sum(1 for _, r in graded if r)
+        say(f"Recorded {len(graded)} grade(s) ({ok} right, {len(graded) - ok} wrong); they count toward trust "
+            f"at the start of the next shift.")
+        return 0
     n = _opt(args, "--accept-suggestion")
     if n is not None:
         from nightshift import analyst

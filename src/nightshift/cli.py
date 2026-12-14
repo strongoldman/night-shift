@@ -46,6 +46,8 @@ Admin (a human's commands)
   stop                               kill switch: every run stops acting
   resume [--run NAME]                clear the kill switch (human only)
   review [--run NAME] [--approve N | --undo N | --accept-suggestion N]   the morning review
+  review --recommendations | --right 1,2,5 --wrong 3 | --verdicts FILE   grade what it would have done:
+                                     human grades earn (or lose) trust at the start of the next shift
   unblock IP                         remove a block; never block that address again
   status [--run NAME]                kill switch, trust, decisions and queue of the latest run, as text
   blocks [--run NAME]                the blocks and throttles still active, with their expiry
