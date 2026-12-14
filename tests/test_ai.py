@@ -1,4 +1,5 @@
 import json
+import socket
 import os
 import tempfile
 import threading
@@ -33,6 +34,7 @@ def ok_reply(verdict="block", ev=("e1",)):
 
 class Fake(BaseHTTPRequestHandler):
     seen = []
+    closed_by_client = 0
 
     def log_message(self, *a):
         pass
@@ -43,6 +45,21 @@ class Fake(BaseHTTPRequestHandler):
         mode = self.path.strip("/").split("/")[0]
         if mode == "timeout":
             time.sleep(1.5)
+        if mode == "hang":                       # a slow provider: the kill switch must close this request
+            for _ in range(40):
+                time.sleep(0.05)
+                try:
+                    self.connection.setblocking(False)
+                    gone = self.connection.recv(1, socket.MSG_PEEK) == b""
+                except BlockingIOError:
+                    gone = False
+                except OSError:
+                    gone = True
+                finally:
+                    self.connection.setblocking(True)
+                if gone:
+                    Fake.closed_by_client += 1
+                    return
         if mode in ("401", "402", "429", "500"):
             self.send_response(int(mode)); self.end_headers()
             self.wfile.write(b'{"error":{"message":"nope"}}'); return
@@ -73,6 +90,22 @@ class AITests(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
+
+    def test_kill_switch_closes_the_live_request(self):
+        j = self.live("hang", timeout=5.0)
+        stop = {"on": False}
+        j.halted = lambda: stop["on"]
+        threading.Timer(0.3, lambda: stop.update(on=True)).start()
+        t0 = time.monotonic()
+        text, err, _ = j._call({"events": []})
+        self.assertEqual(err, "cancelled_by_kill_switch")
+        self.assertLess(time.monotonic() - t0, 1.0)
+        self.assertEqual(j.client.aborted, 1)            # the socket was closed, not just abandoned
+        for _ in range(40):
+            if Fake.closed_by_client:
+                break
+            time.sleep(0.05)
+        self.assertEqual(Fake.closed_by_client, 1)       # and the provider saw the connection close
 
     def live(self, mode, timeout=1.0):
         return ai.AI("live", client=ai.LiveClient(FAKE_KEY, url=f"{self.base}/{mode}/chat", timeout=timeout))

@@ -71,6 +71,7 @@ class Agent:
         self.recovery = None
         self.deadman = None
         self.analyst_result = None
+        self._analyst_n, self._analyst_halted = -1, False
         self.analyst_status = "waits for the end of the night"
         self.duplicates_skipped = 0
         if recover:
@@ -273,8 +274,14 @@ class Agent:
         if self.worker is not None:
             self.worker.drain(config.AI_TIMEOUT_S * 3)
             self.worker.stop()
-        if self.write_report and self.analyst_result is None:
+        if self.write_report and self._analyst_stale():
+            earlier = self.analyst_result
             self.analyst_result = self.run_analyst()      # the last automatic step: every decision is final
+            if earlier:                                   # keep what the earlier briefing said, clearly dated
+                self.analyst_result.setdefault("suggestion_lines", []).append(
+                    f"Earlier briefing ({earlier.get('label')}, written before the end of the shift"
+                    f"{' and before the kill switch' if self.gate.kill.active()[0] and not self._analyst_halted else ''}"
+                    f"): {str(earlier.get('briefing', ''))[:300]}")
         g = self.gate.counts
         self.trace.write({"type": "run_summary", "mode": self.mode, "model_id": self.model_id,
                           "decisions": g["decisions"], "acted": g["acted"], "escalated": g["escalated"],
@@ -287,8 +294,17 @@ class Agent:
         if self.write_report:
             self.write_morning_report(self.analyst_result)
 
+    def _analyst_stale(self):
+        """A briefing written mid-shift is stale if decisions came after it or the kill switch went on since."""
+        if self.analyst_result is None:
+            return True
+        return (len(self.decisions) != self._analyst_n or
+                (self.gate.kill.active()[0] and not self._analyst_halted))
+
     def run_analyst(self):
         """The shift analyst (SPEC §21) over the trace so far. Live only with a live AI and no STOP."""
+        self._analyst_n = len(self.decisions)
+        self._analyst_halted = self.gate.kill.active()[0]
         from nightshift import analyst
         from nightshift.ai import AI
         on, why = self.gate.kill.active()
