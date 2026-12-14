@@ -137,8 +137,23 @@ def sections(records, trust_changes=(), kill_events=(), run_name="", explainer=N
         for c in r.get("tool_calls") or []:
             if c.get("result") == "cancelled_by_kill_switch":
                 out["kill"].append(f"call {c.get('tool')} for {r.get('source')} cancelled by the kill switch")
-            if (r.get("verified") or {}).get("interrupted_by_kill_switch"):
-                out["kill"].append(f"block on {r.get('source')} interrupted by the kill switch (it expires on its own)")
+            v = r.get("verified") or {}
+            if v.get("interrupted_by_kill_switch"):
+                if v.get("confirmed_absent"):
+                    out["kill"].append(f"block on {r.get('source')} interrupted by the kill switch: taken back, "
+                                       "and the service confirms it is not listed")
+                else:
+                    out["kill"].append(f"block on {r.get('source')} interrupted by the kill switch: NOT confirmed "
+                                       "removed (see Unresolved)")
+    out["unresolved"] = []
+    for r in decs:
+        v = r.get("verified") or {}
+        if v.get("unresolved"):
+            out["unresolved"].append({"source": r.get("source"), "why": (
+                "a block cut short by the kill switch could not be confirmed removed"
+                if v.get("interrupted_by_kill_switch") else
+                "an unproven block could not be confirmed rolled back"),
+                "fix": f"python run.py unblock {r.get('source')}"})
     out["kill"] = list(dict.fromkeys(list(kill_events) + out["kill"]))
     out["numbers"] = {"decisions": len(decs), "verified blocks": len(blocks),
                       "escalated": summary.get("escalated", sum(1 for r in decs if r.get("final_action") == "escalate")),
@@ -146,6 +161,7 @@ def sections(records, trust_changes=(), kill_events=(), run_name="", explainer=N
                       "refused": sum((summary.get("refused") or {}).values()) if summary.get("refused") else
                       sum(1 for r in decs if r.get("refusal")),
                       "review items": len(open_q), "hostile flagged": len(hostile),
+                      "unresolved actions": len(out["unresolved"]),
                       "AI mode": summary.get("mode", "mock"), "explanations": dict(ex.used)}
     return out
 
@@ -167,6 +183,9 @@ def to_markdown(s):
     L += ["", "## 3. Blocks (each verified)", ""]
     L += [f"- {b['n']}. {_t(b['headline']).replace('_', ' ')}. {_t(b['explanation'], 700)}\n"
           f"  undo: `{_t(b['undo'])}` or `{_t(b['unblock'])}`" for b in s["blocks"]] or ["- none"]
+    L += ["", "### Unresolved: may still be on the service", ""]
+    L += [f"- {_t(u['source'])}: {_t(u['why'])}. Check and fix: `{_t(u['fix'])}`"
+          for u in s.get("unresolved", [])] or ["- none (every rollback and kill-switch undo was confirmed)"]
     L += ["", "## 4. Waiting for your review", ""]
     L += _queue_lines(s["queue"]) or ["- nothing waiting"]
     L += ["", "## 5. Hostile content flagged", ""]
