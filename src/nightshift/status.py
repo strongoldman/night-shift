@@ -3,6 +3,7 @@
 The page refreshes every second, escapes every value, uses plain words, and shows a big HALTED banner when the
 kill switch is on. No scripts, nothing loaded from outside.
 """
+import hmac
 import html
 import re
 import json
@@ -166,7 +167,7 @@ def _bar(state):
     return 0, "off", st
 
 
-CSS = """
+CSS = """.stopf{margin:8px 0}.stopb{background:#b00020;color:#fff;border:0;padding:10px 16px;font-weight:bold;border-radius:6px;cursor:pointer}
 :root{--bg:#0f1216;--card:#181c22;--ink:#eef1f5;--mute:#98a2ae;--line:#2a3038;--ok:#2fd168;--rec:#f2b33d;
 --bad:#ff4560;--story:#1b2b4a;--bar:#2a3038;--accent:#6aa8ff}
 *{box-sizing:border-box}body{margin:0;font:18px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);
@@ -254,7 +255,7 @@ def _tiles(status, halted, e):
                                            f"{e(v)}</div></div>" for k, v, c in tiles) + "</div>"
 
 
-def render(status):
+def render(status, stop_token=None):
     e = lambda v: html.escape(str(v), quote=True)  # noqa: E731
     if not status:
         return "<!doctype html><meta http-equiv='refresh' content='1'><p>Starting…</p>"
@@ -271,6 +272,11 @@ def render(status):
     P.append(f"<main><div class='top'><span><span class='dot{' stale' if stale else ''}'></span><b>NIGHT SHIFT</b>"
              f" · guarding the sandbox login service</span><span>{hb} · updated {e(_when(status.get('updated')))}"
              f"</span></div><div class='story{' halted' if halted else ''}'>{e(status.get('story'))}</div>")
+    if stop_token and not halted:
+        P.append("<form method='post' action='/stop' class='stopf'>"
+                 f"<input type='hidden' name='token' value='{e(stop_token)}'>"
+                 "<button type='submit' class='stopb'>STOP: turn on the kill switch</button>"
+                 "<small> every action and AI call stops; only a human can resume (run.py resume)</small></form>")
     P.append(_tiles(status, halted, e) + "<div class='grid'><div class='card'>")
     P.append("<section><h2>Permission to act: earned, never granted</h2>")
     P += _bars(status.get("trust", []), e)
@@ -302,8 +308,12 @@ def render(status):
 
 
 class StatusServer:
-    def __init__(self, run_dir, port=None):
+    def __init__(self, run_dir, port=None, on_stop=None):
+        """on_stop(reason): turns on the kill switch (the page's STOP button). None: no button."""
+        import secrets as _secrets
         self.path = os.path.join(run_dir, "status.json")
+        self.on_stop = on_stop
+        self.stop_token = _secrets.token_urlsafe(16) if on_stop else None
         srv_self = self
 
         class H(BaseHTTPRequestHandler):
@@ -319,13 +329,36 @@ class StatusServer:
                 if self.path.startswith("/status.json"):
                     body, ctype = json.dumps(status).encode(), "application/json"
                 else:
-                    body, ctype = render(status).encode("utf-8"), "text/html; charset=utf-8"
-                self.send_response(200)
+                    body, ctype = render(status, srv_self.stop_token).encode("utf-8"), "text/html; charset=utf-8"
+                self._send(200, body, ctype)
+
+            def _send(self, code, body, ctype="text/html; charset=utf-8", extra=()):
+                self.send_response(code)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+                self.send_header("Content-Security-Policy",
+                                 "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
+                for k, v in extra:
+                    self.send_header(k, v)
                 self.end_headers()
                 self.wfile.write(body)
+
+            def do_POST(self):
+                """The STOP button. Same-origin only, with the page's one-time token; it can only stop, never resume."""
+                from urllib.parse import parse_qs, urlsplit
+                n = min(int(self.headers.get("Content-Length") or 0), 4096)
+                raw = self.rfile.read(n).decode("utf-8", "replace")
+                host = (self.headers.get("Host") or "").split(":")[0]
+                origin = self.headers.get("Origin")
+                same = host in ("127.0.0.1", "localhost") and (
+                    origin in (None, "null") or urlsplit(origin).hostname in ("127.0.0.1", "localhost"))
+                token = (parse_qs(raw).get("token") or [""])[0]
+                if self.path.split("?")[0] != "/stop" or not srv_self.on_stop:
+                    return self._send(404, b"not found", "text/plain")
+                if not same or not srv_self.stop_token or not hmac.compare_digest(token, srv_self.stop_token):
+                    return self._send(403, b"refused: not from this status page", "text/plain")
+                srv_self.on_stop("STOP button on the status page")
+                self._send(303, b"stopped", "text/plain", [("Location", "/")])
 
         port = config.PORT_STATUS if port is None else port
         try:

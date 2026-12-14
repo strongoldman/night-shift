@@ -134,6 +134,13 @@ class Agent:
         with self._lock:
             if self.state_dir:
                 self._human_unblocks()
+            if hasattr(self.actuator, "expire_due"):       # real backend: unban at our TTL
+                calls = []
+                for ip in self.actuator.expire_due(calls):
+                    self.gate.active.pop(ip, None)
+                    self.trace.write({"type": "expired", "source": ip, "final_action": "close",
+                                      "reasons": ["block reached its TTL and was removed"], "tool_calls": calls})
+                    calls = []
             self.current_step = "reading the login log"
             lines = self.tailer.poll()
             for i, (text, off, flags) in enumerate(lines):

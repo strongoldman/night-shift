@@ -113,9 +113,17 @@ def _append_report(agent, recs, paths, mode_line):
         pass
 
 
-def _agent(root, log, run_dir):
+def _agent(root, log, run_dir, act=None):
     # no actuator, no trust: the gate can only recommend (D15). Never the project's state/ verdicts either.
-    return Agent(root, run_dir, log, Trust(None), actuator=None, ttl_s=config.BLOCK_TTL_S, write_report=True)
+    if act is None:
+        return Agent(root, run_dir, log, Trust(None), actuator=None, ttl_s=config.BLOCK_TTL_S, write_report=True)
+    # --act: the opt-in real actuator. Trust is the project's own, earned from human review grades, and the
+    # human verdicts in state/ apply (rank 3). Dry-run unless --really and every guard holds (realact.py).
+    from nightshift import review
+    sd = review.state_dir(root)
+    os.makedirs(sd, exist_ok=True)
+    return Agent(root, run_dir, log, Trust(os.path.join(sd, "trust.json")), actuator=act,
+                 ttl_s=config.BLOCK_TTL_S, write_report=True, state_dir=sd)
 
 
 def analyze(root, log, run_dir=None, say=print):
@@ -144,7 +152,7 @@ def analyze(root, log, run_dir=None, say=print):
     return {"run_dir": run_dir, "recommended": recs, "decisions": list(agent.decisions), "agent": agent}
 
 
-def watch(root, log, seconds=None, run_dir=None, say=print):
+def watch(root, log, seconds=None, run_dir=None, say=print, act=None):
     log = os.path.abspath(log)
     if not os.path.isfile(log):
         say(f"watch: no such file: {log}")
@@ -156,8 +164,11 @@ def watch(root, log, seconds=None, run_dir=None, say=print):
         if r.get("would_do") in ("block", "throttle") and r.get("source") not in seen:
             seen.add(r.get("source"))
             say(f"would block {r.get('source')} (recommend-only: added to blocklist.txt)")
-    agent = _agent(root, log, run_dir)
+    agent = _agent(root, log, run_dir, act)
     agent.on_decision = on_decision
+    if act is not None:
+        say(f"real actuator: {act.backend} · " + ("LIVE: bans are applied" if act.really else
+                                                  f"dry run ({act.why_dry}): commands are only written to the trace"))
     agent.tailer.offset = os.path.getsize(log)          # watch is live: start at the end, like tail -f
     agent.start(0.2)
     say(f"watching {log} (recommend-only; Ctrl+C stops). Blocklist: {os.path.join(run_dir, 'blocklist.txt')}")
@@ -194,4 +205,12 @@ def cmd_watch(root, args):
     if not log or (secs is not None and not secs.replace(".", "", 1).isdigit()):
         print("usage: python run.py watch --log FILE [--seconds N]   (read-only, recommend-only; Ctrl+C stops)")
         return 2
-    return 0 if watch(root, log, float(secs) if secs else None) is not None else 1
+    act = None
+    backend = _opt(args, "--act")
+    if backend is not None:
+        from nightshift.realact import BACKENDS, RealActuator
+        if backend not in BACKENDS:
+            print(f"--act {backend!r}: pick one of {', '.join(BACKENDS)}")
+            return 2
+        act = RealActuator(backend, jail=_opt(args, "--jail", "sshd"), really="--really" in args)
+    return 0 if watch(root, log, float(secs) if secs else None, act=act) is not None else 1

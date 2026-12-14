@@ -18,6 +18,64 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+GENESIS = "0" * 64
+
+
+def record_hash(prev, rec):
+    """sha256 over the previous record's hash and this record (without its own `h`), canonical JSON."""
+    import hashlib
+    import json
+    body = {k: v for k, v in rec.items() if k != "h"}
+    return hashlib.sha256((prev + json.dumps(body, sort_keys=True, separators=(",", ":"),
+                                             ensure_ascii=False)).encode("utf-8")).hexdigest()
+
+
+def _last_hash(path):
+    import json
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, fh.tell() - 256 * 1024))
+            tail = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return GENESIS
+    for line in reversed(tail):
+        try:
+            h = json.loads(line).get("h")
+        except (ValueError, AttributeError, RecursionError):
+            continue
+        if isinstance(h, str):
+            return h
+    return GENESIS
+
+
+def verify(path):
+    """Check the hash chain of a trace. Returns (ok, records checked, problem or None)."""
+    import json
+    prev, n = GENESIS, 0
+    try:
+        fh = open(path, encoding="utf-8")
+    except OSError as e:
+        return False, 0, f"cannot open: {type(e).__name__}"
+    with fh:
+        for i, line in enumerate(fh, 1):
+            line = line.rstrip("\r\n")
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                return False, n, f"line {i}: not JSON"
+            if "h" not in rec:
+                return False, n, f"line {i}: no hash (record written before hash chaining, or stripped)"
+            if rec.get("prev") != prev:
+                return False, n, f"line {i} (seq {rec.get('seq')}): chain broken (a record before it was removed or changed)"
+            if record_hash(prev, rec) != rec["h"]:
+                return False, n, f"line {i} (seq {rec.get('seq')}): contents changed after writing"
+            prev, n = rec["h"], n + 1
+    return True, n, None
+
+
 def _last_seq(path):
     """The highest seq already in a trace file (0 if none). Reads the tail only."""
     import json
@@ -43,6 +101,7 @@ class Trace:
     def __init__(self, path):
         self.path = path
         self.seq = _last_seq(path)     # a restarted agent continues the numbering (no duplicate seqs)
+        self.prev = _last_hash(path)   # ... and the hash chain
         self._app = None
         self.healthy = True
 
@@ -65,7 +124,13 @@ class Trace:
             self.seq += 1
             rec = {"seq": self.seq, "ts": now_iso()}
             rec.update(record)
+            rec.pop("h", None)
+            import json
+            rec = json.loads(json.dumps(rec, default=str))    # hash exactly what is written
+            rec["prev"] = self.prev
+            rec["h"] = record_hash(self.prev, rec)
             self._app.write_json(rec)
+            self.prev = rec["h"]
             return self.seq
         except (OSError, ValueError, TypeError) as e:
             self.healthy = False

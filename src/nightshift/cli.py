@@ -17,6 +17,7 @@ Attack it
   serve                              stay on duty (earns trust first, prints Ready; Ctrl+C stops)
   attack brute|spray|inject|takeover|rotate   attack a running serve from a second terminal
   trap --pack DIR                    run a Trap Pack: every item is data; tests/trap_pack_results.md
+  verify [--run NAME]                check a run's trace hash chain (tamper-evident)
   trap --live --pack DIR             the same items through the live agent (promoted, real actuator, sandbox)
   hostile                            hostile cases 1-10 and weak spots W1-W4, each in a temp folder
   drill NAME|all                     break one thing on purpose (restart, kill_switch, dead_man,
@@ -27,6 +28,8 @@ Attack it
 Real logs (recommend-only, never touches your firewall)
   analyze --log FILE                 report + blocklist.txt + fail2ban/ufw/ipset files to review
   watch --log FILE [--seconds N]     the same, live, following the file (Ctrl+C stops)
+  watch --log FILE --act fail2ban|nftables [--jail sshd] [--really]   opt-in real actuator: dry run unless
+                                     --really and NIGHTSHIFT_REAL_ACTUATOR=1; trust from human review grades
   replay-real [--live]               replay the real Flypaper honeypot sample; data/real/REPORT_CARD.md
   flypaper                           convert downloaded Flypaper files in data/raw/ into data/real/
     example: python run.py analyze --log /var/log/auth.log
@@ -249,6 +252,20 @@ def cmd_soak(root, args):
     return s(root, args)
 
 
+def cmd_verify(root, args):
+    """Check a run's trace hash chain: any edited, removed or reordered record is found."""
+    from nightshift import review, trace
+    run = args[args.index("--run") + 1] if "--run" in args and args.index("--run") + 1 < len(args) else None
+    run_dir = os.path.join(root, "out", run) if run else review.latest_run(root)
+    if not run_dir:
+        print("verify: no run found in out/")
+        return 2
+    ok, n, why = trace.verify(os.path.join(run_dir, "trace.jsonl"))
+    print(f"verify {os.path.basename(run_dir)}: " + (f"OK, {n} records, hash chain intact" if ok
+                                                      else f"FAILED after {n} good records: {why}"))
+    return 0 if ok else 1
+
+
 def cmd_score(root, args):
     from sim.scorer import cmd_score as c
     return c(root, args)
@@ -259,7 +276,7 @@ def cmd_variants(root, args):
     return c(root, args)
 
 
-COMMANDS = {"status": cmd_status, "blocks": cmd_blocks, "report": cmd_report, "timeline": cmd_timeline, "all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
+COMMANDS = {"status": cmd_status, "blocks": cmd_blocks, "report": cmd_report, "timeline": cmd_timeline, "all": cmd_all, "prove": cmd_prove, "replay-real": cmd_replay_real, "flypaper": cmd_flypaper, "analyze": cmd_analyze, "watch": cmd_watch, "soak": cmd_soak, "score": cmd_score, "verify": cmd_verify, "variants": cmd_variants, "agent": cmd_agent, "drill": cmd_drill, "serve": cmd_serve, "attack": cmd_attack, "rehearse": cmd_rehearse, "review": cmd_review, "unblock": cmd_unblock, "hostile": cmd_hostile, "ai-check": cmd_ai_check, "trap": cmd_trap, "demo": cmd_demo, "test": cmd_test, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume}
 
 
 def main(argv, root):

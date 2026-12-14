@@ -167,7 +167,7 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
         agent.mode, agent.model_id = "mock", "none (rules only)"
     writer = StatusWriter(agent, run_dir, agent.authority)
     director = box["director"] = Director(writer, say)
-    server = StatusServer(run_dir, status_port).start()
+    server = StatusServer(run_dir, status_port, on_stop=lambda why: KillSwitch(root, run_dir).trigger(why)).start()
     t_start = time.monotonic()
     threads = []
     try:
@@ -241,7 +241,7 @@ def run_full(root, seed=7, say=print, no_browser=True, run_dir=None, login_port=
         _tries(portal, OUTAGE_IP, "admin", 10, 0.05, say, seed + 4)
         # 58-66 s: the shift analyst reads the night so far (live with a key, template in mock mode). It runs
         # before the kill switch, so the run shows both; the morning report reuses this result (no 2nd call).
-        director.until(58)
+        director.until(60)                 # 2 s of slack after the outage block, for slow machines
         director.beat("analyst")
         res = agent.run_analyst()
         agent.analyst_result = res
