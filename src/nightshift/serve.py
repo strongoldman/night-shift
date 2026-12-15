@@ -16,7 +16,7 @@ from nightshift.actuator import Actuator
 from nightshift.demo import plain
 from nightshift.engine import Agent
 from nightshift.console import framed
-from nightshift.killswitch import global_stop_path
+from nightshift.killswitch import KillSwitch, global_stop_path
 from nightshift.trust import Oracle, Trust
 
 GUEST_USER, GUEST_PASSWORD = "guest", "guest-sandbox-2026"     # an invented sandbox account for `attack takeover`
@@ -70,7 +70,7 @@ def run_serve(root, say=print, stop_event=None, login_port=None, admin_port=None
     # restart re-reads the log), so the human's own attacks get the full budget; the limit itself is unchanged
     agent.gate.rehearsal = set(warm)
     writer = holder["writer"] = StatusWriter(agent, run_dir, agent.authority)
-    server = StatusServer(run_dir, config.PORT_STATUS if status_port is None else status_port).start()
+    server = StatusServer(run_dir, config.PORT_STATUS if status_port is None else status_port, on_stop=lambda why: KillSwitch(root, run_dir).trigger(why)).start()
     stop_event = stop_event or threading.Event()
     try:
         agent.start(0.1)          # raises LockedError if another serve runs on this folder

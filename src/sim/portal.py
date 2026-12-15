@@ -8,6 +8,7 @@ import hmac
 import json
 import os
 import secrets
+import select
 import socket
 import threading
 import time
@@ -159,6 +160,8 @@ class Portal:
         self.slow = []                 # (start_s, end_s, delay_s): the admin API answers late (demo kill beat)
         self.admin_in_flight = 0
         self.admin_requests = 0        # every admin API request received (drills: none after STOP)
+        self.admin_writes = 0          # POSTs that changed a table (drills: none after STOP)
+        self.dropped_on_disconnect = 0 # POSTs not committed because the caller had already hung up
         self._login_port = config.PORT_SERVICE if login_port is None else login_port
         self._admin_port = config.PORT_ADMIN if admin_port is None else admin_port
         self._servers = []
@@ -412,7 +415,13 @@ def _make_admin_handler(portal):
                 return self._send(403, {"error": "refused: protected address", "ip": ip})
             ttl = min(float(ttl), config.MAX_TTL_S)
             reason = escape_field(body.get("reason") or "", config.LIMIT_OTHER)
+            if _client_gone(self.connection):
+                # the caller cancelled (kill switch) while we were working: commit nothing
+                portal.dropped_on_disconnect += 1
+                self.close_connection = True
+                return
             exp = tables[parts[0]].add(ip, ttl, reason)
+            portal.admin_writes += 1
             self._send(200, {"ok": True, "ip": ip, "ttl_seconds": ttl,
                              "expires_at": datetime.fromtimestamp(exp, timezone.utc).isoformat(timespec="seconds")})
 
@@ -429,6 +438,17 @@ def _make_admin_handler(portal):
             self._send(200, {"ok": True, "ip": ip, "removed": removed})
 
     return AdminHandler
+
+
+def _client_gone(sock):
+    """True if the client closed its side of the connection (a cancelled request): checked before committing."""
+    try:
+        readable, _, _ = select.select([sock], [], [], 0)
+        if not readable:
+            return False
+        return sock.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
 
 
 def port_free(port):

@@ -9,7 +9,7 @@ import re
 import tomllib
 
 DOCS = ["README.md", "AGENT.md", "SAFETY.md", ".agentware.toml"]
-EVIDENCE = ["tests/PROOF.md", "tests/trap_pack_results.md", "tests/hostile_results.md",
+EVIDENCE = ["tests/PROOF.md", "tests/trap_pack_results.md", "tests/trap_pack_live_results.md", "tests/hostile_results.md",
             "data/real/REPORT_CARD.md", "src/nightshift/config.py"]
 CODE_DIRS = ["src/nightshift", "src/sim"]
 

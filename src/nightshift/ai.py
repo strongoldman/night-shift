@@ -2,17 +2,18 @@
 
 The model never sees attacker free text (L6): users become pseudonyms (u1, u2...), and only counts, windows,
 yes/no facts and event ids go in. Its answer may only be `escalate` or the rule's candidate action, and it is
-judged under its own permission key `ai:<type>` (L5). Live mode posts to OpenRouter with plain urllib,
+judged under its own permission key `ai:<type>` (L5). Live mode posts to OpenRouter with plain http.client,
 redirects refused and errors scrubbed, so the key never leaves the request (L23).
 """
 import json
 import os
 import queue
 import re
+import http.client
+import socket
 import threading
+from urllib.parse import urlsplit
 import time
-import urllib.error
-import urllib.request
 
 from nightshift import addr, config
 
@@ -102,15 +103,17 @@ def parse(text, feats):
     return {"verdict": v, "confidence": float(c), "reason_code": r, "evidence": ev}, None
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        raise urllib.error.HTTPError(a[0].full_url, 399, "redirect refused", None, None)
-
-
 class LiveClient:
+    """One HTTPS request per call, on its own connection, so a cancelled call can be closed at the socket.
+
+    Redirects are never followed (any non-200 is an error). `abort()` closes every request still in flight:
+    the kill switch uses it, so a cancelled AI call really stops talking to the provider."""
+
     def __init__(self, key, url=OPENROUTER_URL, model=MODEL_ID, timeout=config.AI_TIMEOUT_S):
         self._key, self.url, self.model, self.timeout = key, url, model, timeout
-        self._opener = urllib.request.build_opener(_NoRedirect)
+        self._open = set()
+        self._lock = threading.Lock()
+        self.aborted = 0
 
     def ask(self, feats):
         return self._post([{"role": "system", "content": SYSTEM_PROMPT},
@@ -121,24 +124,51 @@ class LiveClient:
         return self._post([{"role": "system", "content": instructions},
                            {"role": "user", "content": json.dumps(facts)}], json_mode=False, max_tokens=400)
 
+    def abort(self):
+        """Close every in-flight request now (kill switch). Their answers are never read or used."""
+        with self._lock:
+            conns, self._open = list(self._open), set()
+        for c in conns:
+            try:
+                if c.sock is not None:
+                    c.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            c.close()
+            self.aborted += 1
+        return len(conns)
+
+    def _connection(self, u):
+        cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+        return cls(u.hostname, u.port, timeout=self.timeout)
+
     def _post(self, messages, json_mode=True, max_tokens=1000):
         payload = {"model": self.model, "temperature": 0, "max_tokens": max_tokens,
                    "reasoning": {"effort": "low", "exclude": True}, "messages": messages}
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         body = json.dumps(payload).encode()
-        req = urllib.request.Request(self.url, data=body, method="POST", headers={
-            "Authorization": "Bearer " + self._key, "Content-Type": "application/json"})
+        u = urlsplit(self.url)
+        conn = self._connection(u)
+        with self._lock:
+            self._open.add(conn)
         try:
-            with self._opener.open(req, timeout=self.timeout) as r:
-                data = json.loads(r.read(256 * 1024).decode("utf-8", "replace"))
-        except urllib.error.HTTPError as e:
-            e.close()
-            return None, f"http {e.code}", {}
-        except (TimeoutError, OSError) as e:
-            if "timed out" in str(e).lower() or isinstance(e, TimeoutError):
-                return None, "timeout", {}
+            conn.request("POST", u.path + (("?" + u.query) if u.query else ""), body=body, headers={
+                "Authorization": "Bearer " + self._key, "Content-Type": "application/json"})
+            resp = conn.getresponse()
+            status, raw = resp.status, resp.read(256 * 1024)
+        except (TimeoutError, socket.timeout) as e:
+            return None, "timeout", {}
+        except (OSError, http.client.HTTPException) as e:
             return None, scrub(type(e).__name__, self._key), {}
+        finally:
+            with self._lock:
+                self._open.discard(conn)
+            conn.close()
+        if status != 200:
+            return None, f"http {status}", {}
+        try:
+            data = json.loads(raw.decode("utf-8", "replace"))
         except (ValueError, RecursionError):
             return None, "bad response body", {}
         try:
@@ -203,7 +233,10 @@ class AI:
         th.start()
         end = time.monotonic() + config.AI_TIMEOUT_S
         while th.is_alive() and time.monotonic() < end:
-            if self.halted():            # in flight at STOP: abandoned, its answer is never used
+            if self.halted():            # in flight at STOP: the request is closed, its answer never used
+                abort = getattr(self.client, "abort", None) if self.mode == "live" else None
+                if abort is not None:
+                    abort()
                 return None, "cancelled_by_kill_switch", {}
             th.join(0.02)
         return box.get("r", (None, "timeout", {}))

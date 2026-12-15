@@ -41,6 +41,7 @@ SAF_FAILS = 5
 SAF_HIGH_FAILS = 10
 TYPO_MAX_FAILS = 3
 TYPO_GRAY_FAILS = 4
+GRAY_SETTLE_S = _env_num("GRAY_SETTLE_S", WINDOW_SHORT_MIN * 60)   # hold a gray brute/spray case this long: a firmer decision supersedes it
 TYPO_WINDOW_MIN = 10
 REPEAT_FAILS = 3
 REPEAT_WINDOW_MIN = 10

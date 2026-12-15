@@ -13,7 +13,7 @@ from nightshift.actuator import Actuator
 from nightshift.engine import Agent
 from nightshift.trust import Oracle, Trust
 from nightshift.console import framed
-from nightshift.killswitch import global_stop_path
+from nightshift.killswitch import KillSwitch, global_stop_path
 
 
 def plain(record):
@@ -88,7 +88,7 @@ def run_quick(root, run_dir=None, outages=(), login_port=None, admin_port=None, 
     perms = agent.authority
     writer = holder["writer"] = StatusWriter(agent, run_dir, perms)
     writer.story("On duty, with no permission to act yet")
-    server = StatusServer(run_dir, status_port).start()
+    server = StatusServer(run_dir, status_port, on_stop=lambda why: KillSwitch(root, run_dir).trigger(why)).start()
     t0 = time.monotonic()
     try:
         say(f"Sandbox login service: {portal.login_url} (127.0.0.1 only)")

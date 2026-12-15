@@ -184,7 +184,10 @@ class Reader:
         self.fmt = None
         self.csv_header = None
         self.line_no = 0
-        self.counts = {"lines": 0, "events": 0, "other": 0, "unparsed": 0, "malformed": 0, "duplicate": 0}
+        self.counts = {"lines": 0, "events": 0, "other": 0, "unparsed": 0, "malformed": 0, "duplicate": 0,
+                       "same_attempt": 0}
+        self._last_from, self._pam = {}, {}
+        self._attempted = OrderedDict()   # (source, port) → 'announced' | 'failed' (sshd dedupe)
         self._recent = OrderedDict()         # hashes of the last lines: an exact repeat is counted once (G4)
 
     def detect(self, text):
@@ -285,9 +288,55 @@ class Reader:
             else:
                 self.counts["other"] += 1
             return []
+        if self._same_attempt(msg, program, ev, t):
+            self.counts["same_attempt"] += 1
+            return []
         ev.time = self._time(t, ev.flags)
         self.counts["events"] += 1
         return [ev]
+
+    def _same_attempt(self, msg, program, ev, t=None):
+        """Real sshd writes up to four lines for one password guess: `Invalid user U from A port P`, a pam_unix
+        `authentication failure`, `Failed password for [invalid user] U from A port P` and, at the end of the
+        connection, `Connection closed by ... user U A port P [preauth]`. Each guess must count once, as in
+        the sandbox (one line per attempt): `Invalid user` counts as the connection's first guess (so the
+        first `Failed ... invalid user` after it is the same guess), every later `Failed` is a new guess,
+        a pam_unix line counts only when nothing else from that address came in the 2 s before it (then the
+        `Failed` line that follows within 5 s is the same guess), and `Connection closed` counts
+        only for a connection with no other line (a key-only probe)."""
+        if not program.lower().startswith("sshd"):
+            return False
+        conn = (ev.source, ev.port)
+        seen = self._attempted.get(conn)
+        now = t.timestamp() if hasattr(t, "timestamp") else None
+        last = self._last_from.get(ev.source)
+        if now is not None:
+            self._last_from[ev.source] = now
+            while len(self._last_from) > 4096:
+                self._last_from.pop(next(iter(self._last_from)))
+        if msg.startswith("pam_unix("):
+            if last is not None and now is not None and 0 <= now - last <= 2:
+                return True
+            self._pam[ev.source] = now
+            return False
+        if msg.startswith("Invalid user "):
+            self._remember(conn, "announced")
+            return False
+        if msg.startswith("Failed "):
+            self._remember(conn, "failed")
+            pam = self._pam.pop(ev.source, "none")
+            if pam != "none" and (pam is None or now is None or 0 <= now - pam <= 5):
+                return True                                       # already counted by its pam_unix line
+            return seen == "announced" and " invalid user " in msg   # the announced guess, logged again
+        if msg.startswith("Connection closed by "):
+            return seen is not None
+        return False
+
+    def _remember(self, conn, state):
+        self._attempted[conn] = state
+        self._attempted.move_to_end(conn)
+        while len(self._attempted) > 4096:
+            self._attempted.popitem(last=False)
 
     def _mapped(self, obj):
         low = {str(k).strip().lower(): v for k, v in obj.items()}

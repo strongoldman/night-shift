@@ -71,6 +71,9 @@ class Agent:
         self.recovery = None
         self.deadman = None
         self.analyst_result = None
+        self._analyst_n, self._analyst_halted = -1, False
+        from nightshift.settle import Settler
+        self.settler = Settler()
         self.analyst_status = "waits for the end of the night"
         self.duplicates_skipped = 0
         if recover:
@@ -82,6 +85,16 @@ class Agent:
             ai.halted = lambda: self.gate.kill.active()[0]
             ai.since = self.gate.kill.since
             self.mode, self.model_id = ai.mode, ai.model_id
+
+    def _route(self, d, alert, now, off=None):
+        """Gray → the AI worker (if any); everything else → the gate now. True if decided here."""
+        if self.worker is not None and d.rule.endswith("_gray") and not self.gate.kill.active()[0]:
+            if off is not None:
+                self.pending[alert.alert_id] = off     # a held case already has its offset here
+            self.worker.submit(d, alert, now)     # gray → AI thread; rules keep flowing
+            return False
+        self._decided(d, alert, now)
+        return True
 
     def _decided(self, d, alert, now):
         with self._gate_lock:
@@ -121,6 +134,13 @@ class Agent:
         with self._lock:
             if self.state_dir:
                 self._human_unblocks()
+            if hasattr(self.actuator, "expire_due"):       # real backend: unban at our TTL
+                calls = []
+                for ip in self.actuator.expire_due(calls):
+                    self.gate.active.pop(ip, None)
+                    self.trace.write({"type": "expired", "source": ip, "final_action": "close",
+                                      "reasons": ["block reached its TTL and was removed"], "tool_calls": calls})
+                    calls = []
             self.current_step = "reading the login log"
             lines = self.tailer.poll()
             for i, (text, off, flags) in enumerate(lines):
@@ -135,14 +155,19 @@ class Agent:
                         self.current_step = f"deciding alert {alert.alert_id}"
                         d = rules.decide(alert, self.ttl_s)
                         now = alert.window_end or self.reader.clock.current
-                        if self.worker is not None and d.rule.endswith("_gray") and not self.gate.kill.active()[0]:
-                            self.pending[alert.alert_id] = off
-                            self.worker.submit(d, alert, now)     # gray → AI thread; rules keep flowing
+                        for dd, aa, nn in self.settler.due(now) + self.settler.firm(d, now):
+                            self._route(dd, aa, nn)
+                            decided = True
+                        held = self.settler.hold(d, alert, now)
+                        if held is True:
+                            self.pending[alert.alert_id] = off    # a gray case settling: holds the offset back
                             continue
-                        self._decided(d, alert, now)
-                        decided = True
+                        if self._route(d, alert, now, off):
+                            decided = True
                 if decided:
                     self._save_offset(end)            # after each decision (L17: the replay stops here)
+            for dd, aa, nn in self.settler.due(None):   # settled by wall time (log time is checked per alert)
+                self._route(dd, aa, nn)
             if lines:
                 self._save_offset(self.tailer.offset)
             self.heartbeat = time.time()
@@ -270,11 +295,20 @@ class Agent:
         if getattr(self, "_watch", None):
             self._watch.join(timeout=3)
         self.tick()  # drain what is left, then write the run summary line
+        with self._lock:
+            for dd, aa, nn in self.settler.due(flush=True):   # end of shift: still settling → decided as gray
+                self._route(dd, aa, nn)
         if self.worker is not None:
             self.worker.drain(config.AI_TIMEOUT_S * 3)
             self.worker.stop()
-        if self.write_report and self.analyst_result is None:
+        if self.write_report and self._analyst_stale():
+            earlier = self.analyst_result
             self.analyst_result = self.run_analyst()      # the last automatic step: every decision is final
+            if earlier:                                   # keep what the earlier briefing said, clearly dated
+                self.analyst_result.setdefault("suggestion_lines", []).append(
+                    f"Earlier briefing ({earlier.get('label')}, written before the end of the shift"
+                    f"{' and before the kill switch' if self.gate.kill.active()[0] and not self._analyst_halted else ''}"
+                    f"): {str(earlier.get('briefing', ''))[:300]}")
         g = self.gate.counts
         self.trace.write({"type": "run_summary", "mode": self.mode, "model_id": self.model_id,
                           "decisions": g["decisions"], "acted": g["acted"], "escalated": g["escalated"],
@@ -287,8 +321,17 @@ class Agent:
         if self.write_report:
             self.write_morning_report(self.analyst_result)
 
+    def _analyst_stale(self):
+        """A briefing written mid-shift is stale if decisions came after it or the kill switch went on since."""
+        if self.analyst_result is None:
+            return True
+        return (len(self.decisions) != self._analyst_n or
+                (self.gate.kill.active()[0] and not self._analyst_halted))
+
     def run_analyst(self):
         """The shift analyst (SPEC §21) over the trace so far. Live only with a live AI and no STOP."""
+        self._analyst_n = len(self.decisions)
+        self._analyst_halted = self.gate.kill.active()[0]
         from nightshift import analyst
         from nightshift.ai import AI
         on, why = self.gate.kill.active()

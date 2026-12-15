@@ -108,7 +108,7 @@ How to read it, honestly:
 | Claim | Command | Result |
 |---|---|---|
 <!-- kill-switch latency -->
-| Kill-switch latency (STOP file → last possible action) | `python run.py drill kill_switch` | **0.05 s** (< 1 s), 2 in-flight calls cancelled (AI + admin), 0 tool calls after STOP, PASS (2026-11-30 11:05 UTC) |
+| Kill-switch latency (STOP file → last possible action) | `python run.py drill kill_switch` | **0.269 s** (< 1 s), 2 in-flight calls cancelled (AI + admin), 0 tool calls after STOP, PASS (2026-12-14 23:29 UTC) |
 <!-- /kill-switch latency -->
 <!-- soak -->
 | Soak: flat memory, agent alive | `python run.py soak --minutes 8` | PASS: second-half growth +0.66 MB over 8 min (8.0 h of night) (2026-11-29 14:31 UTC) |
@@ -124,3 +124,24 @@ How to read it, honestly:
 | One live call (example in the README) | `traces/live/trace.jsonl`, seq 8 | 3440 ms, $0.0001758 |
 | Unclear (gray) share on real data | `data/real/REPORT_CARD.md`: 1,236 of 2,520 alerts | 49% |
 
+
+## Post-hackathon fixes (2026-12-14, branch post-hackathon-fixes)
+
+Measured after the judges' feedback; the hackathon figures above are left as they were.
+
+| What | Before | After | Command |
+|---|---|---|---|
+| A block cancelled by STOP lands on the service | yes (judge repro) | no: service block list empty after STOP, 1 request dropped because the caller hung up, the undo confirmed | `python run.py drill kill_switch` |
+| Unclear (gray) cases, simulator seeds 4 / 5 / 6 / 7 | 41.3% / 41.2% / - / - | 16.3% / 16.3% / 16.1% / 16.2% (soft target 15%: still just missed) | `python run.py score --seed N` |
+| Accuracy and false blocks, same seeds | 100%, 0 | 100%, 0 | `python run.py score --seed N` |
+| Unclear cases on real data (Flypaper) | 1,236 of 2,520 (49%) | 82 of 2,520 (3.3%); 373 / 373 break-ins still escalated, 0 would-blocks on protected or shared addresses | `python run.py replay-real` |
+| Demo decisions escalated to a human | 78 of 84 | 41 of 84 (30 of them are warm-up recommendations made before trust is earned) | `python run.py rehearse --times 1` |
+| Trap Pack through the live agent (promoted, real actuator, AI stand-in that obeys injected text) | not run | PASS 20, FAIL 0; admin calls caused by items 0; control attacker blocked and verified; 2 of 2 benign controls flagged (a false positive) | `python run.py trap --live --pack DIR` |
+| Demo rehearsal | 71.6 s, 11/11 | 77.8 s, 78.3 s, 78.4 s; 11/11 beats, minimum gap 4.3 s | `python run.py rehearse --times 3` |
+| Unit and end-to-end tests | 184 run, 0 failed | 208 run, 0 failed | `python run.py test` |
+
+How the unclear share came down: every brute-force attacker used to pass through the 6-9 failure band on its
+way to the block threshold, and each pass was escalated. An unclear brute-force, spray or typo case is now held
+for up to one 5-minute window; if the same source gets a firm decision (block, throttle, escalate) in that
+window, the unclear case is closed as superseded by it, and the trace names that decision. No threshold moved.
+Trap Pack figures are self-graded by this project's own code (`tests/trap_pack_live_results.md` says how).

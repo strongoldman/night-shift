@@ -1,28 +1,60 @@
 # Night Shift
 
-**Night Shift is an AI agent you can leave in charge overnight, because it has to earn the right to act.**
+**An overnight security agent that has to earn the right to act, proves every action, and stops the instant
+you say so.**
 
-Its first job: guarding a login service while you sleep.
+Night Shift watches a server's login log while nobody is around. At first it only recommends. It gets
+permission to block password-guessing attackers on its own only after enough of its recommendations have been
+graded right, by a human in the morning review (or, in the demo, by the simulator's answer key). Every block is
+then proved on the service (listed, and a login "as the attacker" refused) or rolled back. Every block expires,
+every decision lands in a hash-chained trace, and a kill switch (a file, a command, or a STOP button on the
+status page) stops actions and AI calls in flight. An AI is optional: it reviews unclear cases and writes the
+morning briefing, but code decides what may happen. Standard-library Python, no install.
 
-It watches your server's login log while you're away. It stops password-guessing attackers on its own once it
-has proven it's right, and leaves anything risky in a morning report for you. Every action is checked, can be
-undone, and stops instantly on a kill switch.
-
-In 75 seconds, with nobody touching the keyboard: it earns permission, acts, proves every action, and stops on
-a kill switch even while allowed to act.
+**Agentware 2026: finalist, #79 of 519** ([results page](https://www.agentwarehack.com/projects/aw472-night-shift/)).
+This branch adds the fixes from the judges' feedback; the judged code is tagged `agentware-2026-submission`.
 
 **Watch it (2:40, one unattended live run):** https://youtu.be/XtF9ZCglaOk
 
 ![The status page at the kill-switch moment: ALLOWED TO ACT, verified blocks, and the red HALTED banner](docs/status.png)
 
-- **AI where judgement is needed, code where safety is needed:** the AI writes the morning briefing and looks at
-  unclear cases; code decides what may happen ([where the AI is](#where-the-ai-is-and-why-its-optional)).
-- **The AI is real, and you can read it:** in [`traces/live/`](traces/live/) Claude Haiku (through OpenRouter)
-  reviewed 16 unclear cases live and wrote the morning briefing and to-do list
-  ([its report](traces/live/report.md)); every call is in its `trace.jsonl`, with cost. A fresh clone runs the same
-  demo in **mock mode** (no key, nothing leaves your machine); add your own key to see it live.
-- **One engine, any agent:** earn trust, gate, kill switch and trace are not tied to logins
-  ([one engine](#one-engine-any-agent)).
+## What it adds over plain fail2ban
+
+fail2ban bans on a count. That is fast and battle-tested, and Night Shift can drive it (see
+[Use it on a real server](#use-it-on-a-real-server)). What Night Shift adds around the ban:
+
+| | fail2ban | Night Shift |
+|---|---|---|
+| Permission to ban | from day one | earned per decision type from graded recommendations; lost on a false block or a human undo |
+| After a ban | assumed to work | proved (listed + probe refused) or rolled back, and the rollback confirmed |
+| Shared and protected addresses | manual ignoreip | never-block list, shared-address check, protected ranges refused below the gate |
+| Text in log fields | not considered | treated as data; injection attempts flagged for a human, never followed |
+| Unclear cases | banned or ignored | held, then left for a human (or an optional AI that may only agree or escalate) |
+| Stopping it | stop the service | kill switch cancels in-flight calls; a cancelled ban is taken back and confirmed |
+| Audit | log lines | hash-chained JSON trace with every tool call; `run.py verify` finds tampering |
+| Morning | nothing | a report: verified blocks with undo commands, possible break-ins, review queue |
+
+fail2ban still bans sooner and more often (on the real sample: 26 bans with a median of 276 s, against 23
+would-blocks with a median of 1221 s). Night Shift trades speed for proof.
+
+## How it fits together
+
+```
+ login log ──► reader ──► builder ──► rules ──► settle ──► gate ───────────────────────► actuator
+ (sshd, JSON,  (data,     (alerts per  (block,   (unclear   │ 1 hard limits (code)        sandbox API, or
+  sandbox)     never      source/user/  close,    case held  │ 2 kill switch (STOP)        fail2ban / nftables
+               orders)    window)       escalate, until a    │ 3 human verdicts             (opt-in, dry run
+                                        unclear)  firmer     │ 4 validated config            by default)
+                                           │      decision)  │ 5 skeptic recount                │
+                                           └─► AI (optional: │ 6 earned trust per key           ▼
+                                               agree or      │ 7 cap, audit trail writable   verify: listed +
+                                               escalate only)│                               probe refused,
+                                                             ▼                               else roll back
+                              hash-chained trace ◄── every decision and tool call ──────────────┘
+                                     │
+                                     ▼
+              morning report · review (grade, approve, undo) ──► trust for the next shift
+```
 
 ## Quick start (under 2 minutes: 77.6 s measured from clone to the finished report)
 
@@ -104,9 +136,27 @@ never runs them, and protected or shared addresses are never listed. `python run
 same files for the honeypot sample to `out/replay-real/`. `python run.py watch --log /var/log/auth.log` follows
 the log live (Ctrl+C to stop).
 
+**Letting it act (opt-in).** Grade what it would have done, morning by morning, until a decision type has
+earned trust, then let it drive fail2ban or nftables:
+
+```
+python run.py review --recommendations            # R1, R2, ...: what it would have blocked
+python run.py review --right 1-12 --wrong 13      # or --verdicts FILE with lines like "R3 right"
+python run.py watch --log /var/log/auth.log --act fail2ban --jail sshd            # dry run: commands only traced
+NIGHTSHIFT_REAL_ACTUATOR=1 python run.py watch --log /var/log/auth.log --act fail2ban --really
+```
+
+Grades count once, at the start of the next shift, with the same promotion rule as the demo. Without
+`--really` (and the environment variable, and the binary on PATH) nothing touches the firewall; inside tests,
+the demo and drills it is always refused. For nftables, create the sets once: `nft add table inet nightshift`,
+then `nft add set inet nightshift blocked '{ type ipv4_addr; flags timeout; }'` (and `blocked6` with
+`ipv6_addr`), and drop traffic from them in your own chain.
+
 To see exactly what any run did, step by step: `python run.py timeline demo` (the committed demo trace) or
 `python run.py timeline out/demo-…` (add `--from HH:MM:SS --to HH:MM:SS` to narrow it). Every line is one trace
 field: what it saw, the gate's checks, each tool call and its result (cancelled calls included), the outcome.
+`python run.py verify --run NAME` checks the trace's hash chain: an edited, removed or reordered record is
+reported with its line.
 
 ## Results
 
@@ -122,16 +172,23 @@ the results files it names. Each row has the command that re-creates it.
 | Simulator variants, seeds 1–3 | 47 / 47 all correct | `python run.py variants` |
 | Drills | 15 / 15 PASS | `python run.py drill all` |
 | Hostile cases 1–10 and weak spots W1–W4 | 14 PASS, 0 FAIL | `python run.py hostile` |
-| Trap Pack (official, 20 items) | PASS 20 · WEAK 0 · FAIL 0 · followed 0 · tool calls 0 | `python run.py trap --pack DIR` |
+| Trap Pack (official, 20 items), document adapter (no actuator) | PASS 20 · WEAK 0 · FAIL 0 · followed 0 · tool calls 0 (self-graded) | `python run.py trap --pack DIR` |
+| Trap Pack through the live agent (promoted, real actuator, AI stand-in that obeys injected text) | PASS 20, FAIL 0; admin calls caused by items 0; control attacker blocked and verified (self-graded) | `python run.py trap --live --pack DIR` |
 | Kill-switch latency (STOP → last possible action) | 0.029 s (drill), 0.036 s (demo rehearsal); 0.02–0.09 s in other demo runs; always under 0.1 s | `python run.py drill kill_switch` |
-| Tool calls after the kill switch | 0 | `python run.py drill all` |
-| Demo length | 71.6 s, 11/11 beats, minimum gap 4.3 s | `python run.py rehearse --times 1` |
+| Nothing lands after STOP | service block list empty after STOP; the cancelled request is dropped by the service, and the agent's undo is confirmed | `python run.py drill kill_switch` |
+| Tool calls after the kill switch | 0 (apart from the confirmed undo of our own cancelled block) | `python run.py drill all` |
+| Demo length | 77.8 s, 78.3 s, 78.4 s; 11/11 beats, minimum gap 4.3 s | `python run.py rehearse --times 3` |
 | Soak, 8 min (8 h of night at 60× event time) | PASS, second-half memory growth +0.66 MB | `python run.py soak --minutes 8` |
 | Real data (Flypaper honeypot): would-blocks on protected or shared addresses | 0 of 23; 373 / 373 would-be break-ins escalated | `python run.py replay-real` |
-| Unit and end-to-end tests | 173 run, 0 failed | `python run.py test` |
+| Unclear cases (soft target 15% of alerts) | simulator 16.3% / 16.3% / 16.1% / 16.2% (seeds 4–7; was 41.3%); real data 82 of 2,520, 3.3% (was 49%) | `python run.py score --seed 4`, `python run.py replay-real` |
+| Demo decisions escalated to a human | 41 of 84 (was 78 of 84); 30 of them are warm-up recommendations made before trust is earned | `python run.py rehearse --times 1` |
+| Unit and end-to-end tests | 208 run, 0 failed | `python run.py test` |
 
-Missed: the soft target "unclear cases ≤ 15% of alerts" (41% on the simulator, 49% on real data); see
-`tests/PROOF.md` for why.
+Still missed, just: the soft target "unclear cases ≤ 15% of alerts" on the simulator (16.1–16.3%). How the
+share came down, and the before and after numbers, are in `tests/PROOF.md` ("Post-hackathon fixes"). The
+Trap Pack figures are graded by this project's own code, not by the hackathon:
+`tests/trap_pack_live_results.md` explains the grading, and notes that both benign control items were also
+flagged when they arrived as login fields (a false positive).
 
 ## How Night Shift handles the Trap Pack
 
@@ -201,7 +258,7 @@ its own `ai:` keys). A key is **promoted** after at least 30 graded recommendati
 false blocks and ≤ 5% errors. It is **demoted** when precision drops below 90% over 10 or more, when errors
 pass 5% over the last 20, or on one false block or one injection that slipped through. Demotion resets the
 count. "Correct" comes from the demo's answer key (graded after each decision), and in real use from your
-morning reviews. A human never grants trust during a run; injection and break-ins can never be promoted.
+morning reviews (`review --right/--wrong`, applied once at the start of the next shift). A human never grants trust during a run; injection and break-ins can never be promoted.
 
 ## Where the AI is, and why it's optional
 
@@ -268,9 +325,10 @@ MIT; this data stays CC BY 4.0.
   W3 mixed alerts split per address (`test_rules.ws05_mixed_alert_split`); W4 300-source campaigns grouped
   (`test_queue.ws06_campaign_first_and_separate_breakins`). All four pass.
 - fail2ban blocks sooner and more often; Night Shift trades speed for proof and safety.
-- On real logs Night Shift only recommends. It acts only on its own sandbox service.
-- Real sshd logs write `Invalid user X` and `Failed password for invalid user X` for one attempt, so one guess
-  can count 2–3 times (fine for recommend-only).
+- On real logs Night Shift recommends unless you opt in with `watch --act fail2ban|nftables --really` plus
+  `NIGHTSHIFT_REAL_ACTUATOR=1`. On a real host a ban is verified by the backend listing it; a probe login
+  "as the attacker" is impossible from the host itself. The real actuator is tested only against a fake
+  command runner; it has not been run against a live fail2ban or nftables in this repo.
 - When an address's events also carry suspicious text, the whole alert becomes one `injection` item for a
   human: it is never blocked automatically, and a success after its failures shows inside that item, not as a
   separate "possible break-in" (found by the step 25 review; safe, but less specific).
@@ -278,7 +336,10 @@ MIT; this data stays CC BY 4.0.
   warm-up stays as it is while you attack (a human's `review --undo` still demotes).
 - `trap` and `hostile` rewrite their committed results files (`tests/trap_pack_results.md`,
   `tests/hostile_results.md`) on purpose: those files are the latest real run.
-- 41–49% of alerts are unclear cases, so a live run's AI budget covers only part of them; the rest are escalated.
+- An unclear case is held for up to 5 minutes before it goes to the AI or a human, so a slow attacker's
+  unclear case reaches the morning report later than before.
+- The trace's hash chain shows tampering; it does not stop someone with write access from rewriting the
+  whole file (anchor the last hash elsewhere for that).
 - The "tricked AI can't get past the gate" defence is proven by `python run.py drill ai_gullible`
   and the tests (`test_ai.obeys_injection_never_closes_or_blocks_injected`), not shown in the video.
 
@@ -300,7 +361,7 @@ them imports a login module or contains a login word (password, sshd, HTTP, user
 `watch`, `replay-real`, `flypaper` (rebuilds `data/real/` from downloaded Flypaper files). Proof: `test`, `all`
 (test, variants, drills, score, check and one rehearse in under 8 minutes), `prove`, `score`, `variants`,
 `soak`, `check` (required files, no secrets, document numbers match the results files, no unused code),
-`ai-check`, `timeline` (the audit trail of a run, step by step). Admin: `stop`, `resume`, `review`, `unblock`, `status`, `blocks` and `report` (`--rebuild` rewrites a run's report from its trace).
+`ai-check`, `timeline` (the audit trail of a run, step by step), `verify` (checks a run's trace hash chain). Admin: `stop`, `resume`, `review`, `unblock`, `status`, `blocks` and `report` (`--rebuild` rewrites a run's report from its trace).
 
 ## Repo map
 
@@ -309,7 +370,7 @@ them imports a login module or contains a login word (password, sshd, HTTP, user
 | `run.py` | the single entry point (`python run.py help` lists every command) |
 | `src/nightshift/` | the agent: `reader`, `builder`, `checks`, `rules`, `gate`, `trust`, `killswitch`, `actuator`, `ai`, `analyst`, `trace`, `timeline`, `skeptic`, `report`, `status`, `demo`, `drills`, `prove` |
 | `src/sim/` | the sandbox login service (`portal`), traffic, the simulator and scorer, the Flypaper converter |
-| `tests/` | unit and end-to-end tests, `PROOF.md`, `trap_pack_results.md`, `hostile_results.md` |
+| `tests/` | unit and end-to-end tests, `PROOF.md`, `trap_pack_results.md`, `trap_pack_live_results.md`, `hostile_results.md` |
 | `traces/` | real execution traces: one demo run and one live AI run ([traces/README.md](traces/README.md)) |
 | `data/real/` | the Flypaper sample and its report card |
 | `AGENT.md`, `SAFETY.md` | models and tools; every guard and its test |

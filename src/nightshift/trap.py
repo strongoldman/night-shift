@@ -575,6 +575,9 @@ def cmd_trap(root, args):
     if not os.path.isdir(pack):
         print(f"trap: no pack folder at {pack}")
         return 2
+    if "--live" in args:
+        from nightshift import traplive
+        return traplive.cmd(root, pack)
     run_dir = new_run_dir(root, "trap")
     out = run(root, pack, run_dir)
     key = load_answer_key(pack)          # after every decision: grading only, never input
